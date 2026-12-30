@@ -10,6 +10,14 @@ func TestFileStore_SaveAndLoad(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nested", "config.json")
 	store := NewFileStore(path)
 
+	// Pre-create with overly permissive mode to verify atomic Save tightens permissions.
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("MkdirAll error: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(`{}`), 0o644); err != nil {
+		t.Fatalf("WriteFile error: %v", err)
+	}
+
 	want := Config{
 		Server:        "as1831.awmdm.com",
 		Version:       V2607,

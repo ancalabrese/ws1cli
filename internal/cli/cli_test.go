@@ -2,8 +2,10 @@ package cli_test
 
 import (
 	"bytes"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,44 +17,6 @@ import (
 	"github.com/ancalabrese/ws1cli/internal/config"
 )
 
-func TestConfigCmd(t *testing.T) {
-	store := config.NewFileStore(filepath.Join(t.TempDir(), "config.json"))
-
-	run := func(args ...string) (string, error) {
-		root := cli.NewRootCmd(cli.Dependencies{Store: store})
-		var out bytes.Buffer
-		root.SetOut(&out)
-		root.SetErr(&out)
-		root.SetArgs(args)
-		err := root.Execute()
-		return out.String(), err
-	}
-
-	out, err := run("config", "--server", "as1831.awmdm.com", "--version", "2607", "--tenant", "t1")
-	if err != nil {
-		t.Fatalf("config set failed: %v", err)
-	}
-	if !strings.Contains(out, "as1831.awmdm.com") || !strings.Contains(out, "2607") {
-		t.Fatalf("unexpected output: %s", out)
-	}
-
-	// Partial update preserves previously configured fields.
-	if _, err := run("config", "--tenant", "t2"); err != nil {
-		t.Fatalf("config partial update failed: %v", err)
-	}
-	cfg, err := store.Load()
-	if err != nil {
-		t.Fatalf("Load() error: %v", err)
-	}
-	if cfg.Server != "as1831.awmdm.com" || cfg.Version != config.V2607 || cfg.Tenant != "t2" {
-		t.Fatalf("unexpected saved config: %+v", cfg)
-	}
-
-	if _, err := run("config", "--version", "9999"); err == nil {
-		t.Fatal("expected error for unsupported version, got nil")
-	}
-}
-
 func newTestServer(t *testing.T, handler http.HandlerFunc) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(handler)
@@ -60,89 +24,265 @@ func newTestServer(t *testing.T, handler http.HandlerFunc) *httptest.Server {
 	return srv
 }
 
-func TestLoginAndLogoutCmd(t *testing.T) {
+func TestHelp_DoesNotLeakTokenEnv(t *testing.T) {
+	t.Setenv("WS1_TOKEN", "supersecrettoken123")
 	store := config.NewFileStore(filepath.Join(t.TempDir(), "config.json"))
-	if err := store.Save(config.Config{Server: "as1831.awmdm.com", Version: config.V2607, Tenant: "t1"}); err != nil {
-		t.Fatalf("Save error: %v", err)
-	}
+	root := cli.NewRootCmd(cli.Dependencies{Store: store})
 
-	tokenSrv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"access_token":"tok-fresh","expires_in":3600}`))
-	})
-
-	fixedNow := time.Unix(1_700_000_000, 0)
-	deps := cli.Dependencies{
-		Store:             store,
-		TokenClient:       tokenSrv.Client(),
-		Now:               func() time.Time { return fixedNow },
-		TokenEndpointFunc: func(region string) string { return tokenSrv.URL },
-	}
-
-	root := cli.NewRootCmd(deps)
 	var out bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&out)
-	root.SetArgs([]string{"login", "--client-id", "cid", "--secret", "csec"})
+	root.SetArgs([]string{"--help"})
 	if err := root.Execute(); err != nil {
-		t.Fatalf("login failed: %v", err)
+		t.Fatalf("--help failed: %v", err)
 	}
-
-	cfg, err := store.Load()
-	if err != nil {
-		t.Fatalf("Load() error: %v", err)
-	}
-	if cfg.Token != "tok-fresh" || cfg.ExpiresAt != fixedNow.Unix()+3600 {
-		t.Fatalf("unexpected config after login: %+v", cfg)
-	}
-
-	// Default logout clears auth but keeps server & tenant.
-	root = cli.NewRootCmd(deps)
-	root.SetOut(&out)
-	root.SetArgs([]string{"logout"})
-	if err := root.Execute(); err != nil {
-		t.Fatalf("logout failed: %v", err)
-	}
-	cfg, err = store.Load()
-	if err != nil {
-		t.Fatalf("Load() after logout error: %v", err)
-	}
-	if cfg.Token != "" || cfg.ClientSecret != "" {
-		t.Fatalf("logout did not clear auth: %+v", cfg)
-	}
-	if cfg.Server != "as1831.awmdm.com" || cfg.Tenant != "t1" {
-		t.Fatalf("logout wiped server/tenant: %+v", cfg)
-	}
-
-	// logout --all deletes config file completely.
-	root = cli.NewRootCmd(deps)
-	root.SetOut(&out)
-	root.SetArgs([]string{"logout", "--all"})
-	if err := root.Execute(); err != nil {
-		t.Fatalf("logout --all failed: %v", err)
-	}
-	if _, err := store.Load(); err == nil {
-		t.Fatal("expected Load() error after logout --all")
+	if strings.Contains(out.String(), "supersecrettoken123") {
+		t.Fatalf("--help leaked WS1_TOKEN: %s", out.String())
 	}
 }
 
-func TestOperationExecution_OmitsUnsetNonStringQueryFlags(t *testing.T) {
-	store := config.NewFileStore(filepath.Join(t.TempDir(), "config.json"))
-	if err := store.Save(config.Config{
-		Server: "as1831.awmdm.com",
-		Token:  "tok-1",
-		Tenant: "t1",
-	}); err != nil {
-		t.Fatalf("Save error: %v", err)
+func TestConfigCmd(t *testing.T) {
+	tests := []struct {
+		name        string
+		seedRaw     string
+		seedCfg     *config.Config
+		args        []string
+		wantOutSub  string
+		wantServer  string
+		wantTenant  string
+		wantVersion config.Version
+		wantErr     bool
+	}{
+		{
+			name:        "success",
+			args:        []string{"config", "--server", "https://as1831.awmdm.com/", "--version", "2607", "--tenant", "t1"},
+			wantOutSub:  "as1831.awmdm.com",
+			wantServer:  "as1831.awmdm.com",
+			wantTenant:  "t1",
+			wantVersion: config.V2607,
+		},
+		{
+			name:        "partial_update_preserves_fields",
+			seedCfg:     &config.Config{Server: "as1831.awmdm.com", Version: config.V2607, Tenant: "t1", Token: "secret-tok"},
+			args:        []string{"config", "--tenant", "t2"},
+			wantOutSub:  "token:   (set)",
+			wantServer:  "as1831.awmdm.com",
+			wantTenant:  "t2",
+			wantVersion: config.V2607,
+		},
+		{
+			name:    "unsupported_version_error",
+			args:    []string{"config", "--version", "9999"},
+			wantErr: true,
+		},
+		{
+			name:    "corrupt_config_error",
+			seedRaw: "{not valid json",
+			args:    []string{"config", "--tenant", "t2"},
+			wantErr: true,
+		},
 	}
 
-	var gotQuery, gotAccept string
-	apiSrv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-		gotQuery = r.URL.RawQuery
-		gotAccept = r.Header.Get("Accept")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"Devices":[]}`))
-	})
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cfgPath := filepath.Join(t.TempDir(), "config.json")
+			store := config.NewFileStore(cfgPath)
+			if tc.seedCfg != nil {
+				if err := store.Save(*tc.seedCfg); err != nil {
+					t.Fatalf("Save error: %v", err)
+				}
+			}
+			if tc.seedRaw != "" {
+				if err := os.WriteFile(cfgPath, []byte(tc.seedRaw), 0o600); err != nil {
+					t.Fatalf("WriteFile error: %v", err)
+				}
+			}
+
+			root := cli.NewRootCmd(cli.Dependencies{Store: store})
+			var out bytes.Buffer
+			root.SetOut(&out)
+			root.SetErr(&out)
+			root.SetArgs(tc.args)
+			err := root.Execute()
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("Execute() error = %v, wantErr %v", err, tc.wantErr)
+			}
+			if tc.wantErr {
+				return
+			}
+			if tc.wantOutSub != "" && !strings.Contains(out.String(), tc.wantOutSub) {
+				t.Errorf("output = %q, want substring %q", out.String(), tc.wantOutSub)
+			}
+			got, err := store.Load()
+			if err != nil {
+				t.Fatalf("Load() error: %v", err)
+			}
+			if got.Server != tc.wantServer || got.Tenant != tc.wantTenant || got.Version != tc.wantVersion {
+				t.Fatalf("saved config = %+v, want server=%q tenant=%q version=%v", got, tc.wantServer, tc.wantTenant, tc.wantVersion)
+			}
+		})
+	}
+}
+
+func TestLoginCmd(t *testing.T) {
+	fixedNow := time.Unix(1_700_000_000, 0)
+
+	tests := []struct {
+		name          string
+		seedCfg       *config.Config
+		env           map[string]string
+		args          []string
+		tokenBody     string
+		wantServer    string
+		wantToken     string
+		wantExpiresAt int64
+		wantErr       bool
+	}{
+		{
+			name:          "success",
+			seedCfg:       &config.Config{Server: "as1831.awmdm.com", Version: config.V2607, Tenant: "t1"},
+			args:          []string{"login", "--client-id", "cid", "--secret", "csec"},
+			tokenBody:     `{"access_token":"tok-fresh","expires_in":3600}`,
+			wantServer:    "as1831.awmdm.com",
+			wantToken:     "tok-fresh",
+			wantExpiresAt: fixedNow.Unix() + 3600,
+		},
+		{
+			name:          "env_credentials_and_override_not_persisted",
+			seedCfg:       &config.Config{Server: "stored.awmdm.com", Tenant: "stored-tenant"},
+			env:           map[string]string{"WS1_CLIENT_ID": "env-cid", "WS1_CLIENT_SECRET": "env-sec"},
+			args:          []string{"login", "--server", "override.awmdm.com", "--tenant", "override-tenant"},
+			tokenBody:     `{"access_token":"tok-env","expires_in":0}`,
+			wantServer:    "stored.awmdm.com",
+			wantToken:     "tok-env",
+			wantExpiresAt: 0,
+		},
+		{
+			name:    "missing_server_error",
+			args:    []string{"login", "--client-id", "cid", "--secret", "csec"},
+			wantErr: true,
+		},
+		{
+			name:    "missing_secret_error",
+			seedCfg: &config.Config{Server: "as1831.awmdm.com"},
+			args:    []string{"login", "--client-id", "cid"},
+			wantErr: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
+			store := config.NewFileStore(filepath.Join(t.TempDir(), "config.json"))
+			if tc.seedCfg != nil {
+				if err := store.Save(*tc.seedCfg); err != nil {
+					t.Fatalf("Save error: %v", err)
+				}
+			}
+
+			tokenSrv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte(tc.tokenBody))
+			})
+
+			root := cli.NewRootCmd(cli.Dependencies{
+				Store:             store,
+				TokenClient:       tokenSrv.Client(),
+				Now:               func() time.Time { return fixedNow },
+				TokenEndpointFunc: func(string) string { return tokenSrv.URL },
+			})
+			var out bytes.Buffer
+			root.SetOut(&out)
+			root.SetErr(&out)
+			root.SetArgs(tc.args)
+
+			err := root.Execute()
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("Execute() error = %v, wantErr %v", err, tc.wantErr)
+			}
+			if tc.wantErr {
+				return
+			}
+			cfg, err := store.Load()
+			if err != nil {
+				t.Fatalf("Load() error: %v", err)
+			}
+			if cfg.Server != tc.wantServer || cfg.Token != tc.wantToken || cfg.ExpiresAt != tc.wantExpiresAt {
+				t.Fatalf("saved config = %+v, want server=%q token=%q exp=%d", cfg, tc.wantServer, tc.wantToken, tc.wantExpiresAt)
+			}
+		})
+	}
+}
+
+func TestLogoutCmd(t *testing.T) {
+	tests := []struct {
+		name           string
+		seedCfg        *config.Config
+		args           []string
+		wantDeleted    bool
+		wantServerKept string
+	}{
+		{
+			name:           "success",
+			seedCfg:        &config.Config{Server: "as1831.awmdm.com", Tenant: "t1", Token: "tok", ClientSecret: "sec"},
+			args:           []string{"logout"},
+			wantServerKept: "as1831.awmdm.com",
+		},
+		{
+			name:        "all_flag_deletes_file",
+			seedCfg:     &config.Config{Server: "as1831.awmdm.com", Token: "tok"},
+			args:        []string{"logout", "--all"},
+			wantDeleted: true,
+		},
+		{
+			name:        "missing_config_succeeds",
+			args:        []string{"logout"},
+			wantDeleted: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := config.NewFileStore(filepath.Join(t.TempDir(), "config.json"))
+			if tc.seedCfg != nil {
+				if err := store.Save(*tc.seedCfg); err != nil {
+					t.Fatalf("Save error: %v", err)
+				}
+			}
+
+			root := cli.NewRootCmd(cli.Dependencies{Store: store})
+			var out bytes.Buffer
+			root.SetOut(&out)
+			root.SetErr(&out)
+			root.SetArgs(tc.args)
+			if err := root.Execute(); err != nil {
+				t.Fatalf("logout failed: %v", err)
+			}
+
+			cfg, err := store.Load()
+			if tc.wantDeleted {
+				if err == nil {
+					t.Fatalf("expected config to not exist, got %+v", cfg)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load() error: %v", err)
+			}
+			if cfg.Token != "" || cfg.ClientSecret != "" {
+				t.Fatalf("auth fields not cleared: %+v", cfg)
+			}
+			if cfg.Server != tc.wantServerKept {
+				t.Fatalf("server = %q, want %q", cfg.Server, tc.wantServerKept)
+			}
+		})
+	}
+}
+
+func TestOperationExecution(t *testing.T) {
+	fixedNow := time.Unix(1_700_000_000, 0)
 
 	ops := []api.Operation{
 		{
@@ -156,30 +296,183 @@ func TestOperationExecution_OmitsUnsetNonStringQueryFlags(t *testing.T) {
 			Params: []api.ParamSpec{
 				{Name: "platform", Flag: "platform", Location: api.InQuery, Type: api.TypeString},
 				{Name: "page", Flag: "page", Location: api.InQuery, Type: api.TypeInt},
-				{Name: "pagesize", Flag: "pagesize", Location: api.InQuery, Type: api.TypeInt},
+			},
+		},
+		{
+			Group:        "mdm",
+			Subgroup:     "devices",
+			Use:          "post-uuid-commands",
+			Short:        "Send device command",
+			Method:       http.MethodPost,
+			PathTemplate: "/mdm/devices/{uuid}/commands",
+			Accept:       "application/json;version=2",
+			ContentType:  "application/json",
+			HasBody:      true,
+			Params: []api.ParamSpec{
+				{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true},
 			},
 		},
 	}
 
-	root := cli.NewRootCmd(cli.Dependencies{
-		Store:         store,
-		Operations:    ops,
-		BaseTransport: apiSrv.Client().Transport,
-		BaseURLFunc:   func(string) string { return apiSrv.URL + "/API" },
-	})
-	var out bytes.Buffer
-	root.SetOut(&out)
-	root.SetErr(&out)
-	root.SetArgs([]string{"mdm", "devices", "get-search-v2", "--platform", "Android"})
+	tests := []struct {
+		name           string
+		seedCfg        config.Config
+		args           []string
+		apiStatus      int
+		apiBody        string
+		wantPath       string
+		wantQuery      string
+		wantAccept     string
+		wantAuth       string
+		wantReqBody    string
+		wantSavedToken string
+		wantErr        bool
+	}{
+		{
+			name:        "unset_int_query_flag_omitted",
+			seedCfg:     config.Config{Server: "as1831.awmdm.com", Token: "tok-1"},
+			args:        []string{"mdm", "devices", "get-search-v2", "--platform", "Android"},
+			apiStatus:   http.StatusOK,
+			apiBody:     `{"Devices":[]}`,
+			wantPath:    "/API/mdm/devices/search",
+			wantQuery:   "platform=Android",
+			wantAccept:  "application/json;version=2",
+			wantAuth:    "Bearer tok-1",
+		},
+		{
+			name:        "path_param_and_body_sent",
+			seedCfg:     config.Config{Server: "as1831.awmdm.com", Token: "tok-1"},
+			args:        []string{"mdm", "devices", "post-uuid-commands", "--uuid", "dev-9", "--body", `{"cmd":"lock"}`},
+			apiStatus:   http.StatusOK,
+			apiBody:     `{"ok":true}`,
+			wantPath:    "/API/mdm/devices/dev-9/commands",
+			wantAccept:  "application/json;version=2",
+			wantAuth:    "Bearer tok-1",
+			wantReqBody: `{"cmd":"lock"}`,
+		},
+		{
+			name:      "missing_required_path_flag_error",
+			seedCfg:   config.Config{Server: "as1831.awmdm.com", Token: "tok-1"},
+			args:      []string{"mdm", "devices", "post-uuid-commands"},
+			apiStatus: http.StatusOK,
+			wantErr:   true,
+		},
+		{
+			name:      "non_2xx_response_error",
+			seedCfg:   config.Config{Server: "as1831.awmdm.com", Token: "tok-1"},
+			args:      []string{"mdm", "devices", "get-search-v2"},
+			apiStatus: http.StatusForbidden,
+			apiBody:   `{"message":"denied"}`,
+			wantErr:   true,
+		},
+		{
+			name: "token_override_skips_refresh",
+			seedCfg: config.Config{
+				Server:       "as1831.awmdm.com",
+				Token:        "expired-tok",
+				ClientID:     "cid",
+				ClientSecret: "csec",
+				ExpiresAt:    fixedNow.Unix() - 10,
+			},
+			args:       []string{"mdm", "devices", "get-search-v2", "--token", "override-tok"},
+			apiStatus:  http.StatusOK,
+			apiBody:    `{}`,
+			wantPath:   "/API/mdm/devices/search",
+			wantAccept: "application/json;version=2",
+			wantAuth:   "Bearer override-tok",
+		},
+		{
+			name: "expiring_token_refreshed_and_saved",
+			seedCfg: config.Config{
+				Server:       "as1831.awmdm.com",
+				Token:        "old-tok",
+				ClientID:     "cid",
+				ClientSecret: "csec",
+				ExpiresAt:    fixedNow.Unix() - 10,
+			},
+			args:           []string{"mdm", "devices", "get-search-v2"},
+			apiStatus:      http.StatusOK,
+			apiBody:        `{}`,
+			wantPath:       "/API/mdm/devices/search",
+			wantAccept:     "application/json;version=2",
+			wantAuth:       "Bearer new-tok",
+			wantSavedToken: "new-tok",
+		},
+	}
 
-	if err := root.Execute(); err != nil {
-		t.Fatalf("Execute failed: %v", err)
-	}
-	if gotQuery != "platform=Android" {
-		t.Fatalf("query = %q, want platform=Android (unset int flags must be omitted)", gotQuery)
-	}
-	if gotAccept != "application/json;version=2" {
-		t.Fatalf("Accept = %q, want application/json;version=2", gotAccept)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tokenSrv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte(`{"access_token":"new-tok","expires_in":3600}`))
+			})
+
+			seed := tc.seedCfg
+			if seed.ClientID != "" {
+				seed.TokenEndpoint = tokenSrv.URL
+			}
+			store := config.NewFileStore(filepath.Join(t.TempDir(), "config.json"))
+			if err := store.Save(seed); err != nil {
+				t.Fatalf("Save error: %v", err)
+			}
+
+			var gotPath, gotQuery, gotAccept, gotAuth, gotBody string
+			apiSrv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+				gotPath = r.URL.Path
+				gotQuery = r.URL.RawQuery
+				gotAccept = r.Header.Get("Accept")
+				gotAuth = r.Header.Get("Authorization")
+				b, _ := io.ReadAll(r.Body)
+				gotBody = string(b)
+				w.WriteHeader(tc.apiStatus)
+				_, _ = w.Write([]byte(tc.apiBody))
+			})
+
+			root := cli.NewRootCmd(cli.Dependencies{
+				Store:         store,
+				Operations:    ops,
+				BaseTransport: apiSrv.Client().Transport,
+				TokenClient:   tokenSrv.Client(),
+				Now:           func() time.Time { return fixedNow },
+				BaseURLFunc:   func(string) string { return apiSrv.URL + "/API" },
+			})
+			var out bytes.Buffer
+			root.SetOut(&out)
+			root.SetErr(&out)
+			root.SetArgs(tc.args)
+
+			err := root.Execute()
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("Execute() error = %v, wantErr %v", err, tc.wantErr)
+			}
+			if tc.wantErr {
+				return
+			}
+			if gotPath != tc.wantPath {
+				t.Errorf("path = %q, want %q", gotPath, tc.wantPath)
+			}
+			if gotQuery != tc.wantQuery {
+				t.Errorf("query = %q, want %q", gotQuery, tc.wantQuery)
+			}
+			if gotAccept != tc.wantAccept {
+				t.Errorf("Accept = %q, want %q", gotAccept, tc.wantAccept)
+			}
+			if gotAuth != tc.wantAuth {
+				t.Errorf("Authorization = %q, want %q", gotAuth, tc.wantAuth)
+			}
+			if gotBody != tc.wantReqBody {
+				t.Errorf("body = %q, want %q", gotBody, tc.wantReqBody)
+			}
+			if tc.wantSavedToken != "" {
+				saved, err := store.Load()
+				if err != nil {
+					t.Fatalf("Load() error: %v", err)
+				}
+				if saved.Token != tc.wantSavedToken {
+					t.Errorf("saved token = %q, want %q", saved.Token, tc.wantSavedToken)
+				}
+			}
+		})
 	}
 }
 
@@ -189,7 +482,6 @@ func TestGeneratedOperationsRegistry(t *testing.T) {
 		t.Fatalf("expected >=1000 generated operations, got %d", len(ops))
 	}
 
-	// Verify all generated commands register cleanly without duplicate flag/command panics.
 	store := config.NewFileStore(filepath.Join(t.TempDir(), "config.json"))
 	root := cli.NewRootCmd(cli.Dependencies{
 		Store:      store,

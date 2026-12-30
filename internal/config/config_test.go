@@ -9,11 +9,11 @@ func TestParseVersion(t *testing.T) {
 		want    Version
 		wantErr bool
 	}{
-		{name: "success_2410", input: "2410", want: V2410},
-		{name: "success_2506", input: "2506", want: V2506},
-		{name: "success_2607", input: "2607", want: V2607},
-		{name: "unsupported_version", input: "2201", wantErr: true},
-		{name: "empty_version", input: "", wantErr: true},
+		{name: "version_2410_parsed", input: "2410", want: V2410},
+		{name: "version_2506_parsed", input: "2506", want: V2506},
+		{name: "success", input: "2607", want: V2607},
+		{name: "unsupported_version_error", input: "2201", wantErr: true},
+		{name: "empty_version_error", input: "", wantErr: true},
 	}
 
 	for _, tc := range tests {

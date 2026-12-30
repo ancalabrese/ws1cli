@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/ancalabrese/ws1cli/internal/auth"
@@ -22,9 +24,23 @@ func newLoginCmd(app *appContext) *cobra.Command {
 		Use:   "login",
 		Short: "Authenticate with Workspace ONE UEM.",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg := app.effectiveConfig()
-			if cfg.Server == "" {
+			stored, err := loadConfigOrEmpty(app.deps.Store)
+			if err != nil {
+				return err
+			}
+
+			srv := normalizeServer(cmp.Or(app.flags.server, os.Getenv("WS1_SERVER"), stored.Server))
+			if srv == "" {
 				return errors.New("server not configured — run 'ws1 config --server <hostname>' first")
+			}
+
+			cid := cmp.Or(clientID, os.Getenv("WS1_CLIENT_ID"))
+			csec := cmp.Or(secret, os.Getenv("WS1_CLIENT_SECRET"))
+			if cid == "" {
+				return errors.New("client ID required — pass --client-id or set WS1_CLIENT_ID")
+			}
+			if csec == "" {
+				return errors.New("client secret required — pass --secret or set WS1_CLIENT_SECRET")
 			}
 
 			endpoint := authURL
@@ -51,7 +67,7 @@ func newLoginCmd(app *appContext) *cobra.Command {
 				}
 			}
 
-			oauthResp, err := auth.FetchOAuthToken(cmd.Context(), httpClient, endpoint, clientID, secret)
+			oauthResp, err := auth.FetchOAuthToken(cmd.Context(), httpClient, endpoint, cid, csec)
 			if err != nil {
 				return fmt.Errorf("authentication failed: %w", err)
 			}
@@ -61,16 +77,20 @@ func newLoginCmd(app *appContext) *cobra.Command {
 				nowFn = time.Now
 			}
 
-			cfg.Token = oauthResp.AccessToken
-			cfg.ClientID = clientID
-			cfg.ClientSecret = secret
-			cfg.TokenEndpoint = endpoint
-			cfg.ExpiresAt = nowFn().Unix() + int64(oauthResp.ExpiresIn)
-			if err := app.deps.Store.Save(cfg); err != nil {
+			stored.Token = oauthResp.AccessToken
+			stored.ClientID = cid
+			stored.ClientSecret = csec
+			stored.TokenEndpoint = endpoint
+			if oauthResp.ExpiresIn > 0 {
+				stored.ExpiresAt = nowFn().Unix() + int64(oauthResp.ExpiresIn)
+			} else {
+				stored.ExpiresAt = 0
+			}
+			if err := app.deps.Store.Save(stored); err != nil {
 				return fmt.Errorf("saving config: %w", err)
 			}
 
-			consoleURL := "https://" + cfg.Server
+			consoleURL := "https://" + srv
 			fmt.Fprintf(out, "\nOpen your WS1 console: %s\n\n", termLink(consoleURL, consoleURL))
 			fmt.Fprintf(out, "You're all set!")
 			if info := auth.JWTDisplayName(oauthResp.AccessToken); info != "" {
@@ -81,12 +101,10 @@ func newLoginCmd(app *appContext) *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&clientID, "client-id", "", "OAuth2 client ID (required)")
-	cmd.Flags().StringVar(&secret, "secret", "", "OAuth2 client secret (required)")
+	cmd.Flags().StringVar(&clientID, "client-id", "", "OAuth2 client ID [WS1_CLIENT_ID]")
+	cmd.Flags().StringVar(&secret, "secret", "", "OAuth2 client secret [WS1_CLIENT_SECRET]")
 	cmd.Flags().StringVar(&region, "region", "na", "Omnissa auth region: na, emea, apac, uat")
 	cmd.Flags().StringVar(&authURL, "auth-url", "", "Custom OAuth2 token endpoint URL (overrides --region)")
-	_ = cmd.MarkFlagRequired("client-id")
-	_ = cmd.MarkFlagRequired("secret")
 
 	return cmd
 }

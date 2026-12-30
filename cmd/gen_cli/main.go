@@ -121,17 +121,6 @@ func generate(manifestPath, outDir string) error {
 		return fmt.Errorf("creating %s: %w", outDir, err)
 	}
 
-	// Clean stale generated .go files.
-	existing, err := filepath.Glob(filepath.Join(outDir, "*.go"))
-	if err != nil {
-		return err
-	}
-	for _, f := range existing {
-		if err := os.Remove(f); err != nil {
-			return fmt.Errorf("removing stale file %s: %w", f, err)
-		}
-	}
-
 	byGroup := make(map[string][]opSpec)
 	for _, op := range allOps {
 		byGroup[op.group] = append(byGroup[op.group], op)
@@ -148,6 +137,15 @@ func generate(manifestPath, outDir string) error {
 		product = "uem"
 	}
 
+	// Render and format all files in memory before touching outDir so a mid-run
+	// formatting error cannot leave a partially deleted package behind.
+	type renderedFile struct {
+		path  string
+		bytes []byte
+		label string
+	}
+	rendered := make([]renderedFile, 0, len(groups)+1)
+
 	for _, g := range groups {
 		ops := byGroup[g]
 		sort.Slice(ops, func(i, j int) bool {
@@ -162,10 +160,11 @@ func generate(manifestPath, outDir string) error {
 			return fmt.Errorf("formatting %s_%s.go: %w", product, g, err)
 		}
 		fname := filepath.Join(outDir, fmt.Sprintf("%s_%s.go", product, g))
-		if err := os.WriteFile(fname, src, 0o644); err != nil {
-			return fmt.Errorf("writing %s: %w", fname, err)
-		}
-		fmt.Printf("  %s (%d ops)\n", fname, len(ops))
+		rendered = append(rendered, renderedFile{
+			path:  fname,
+			bytes: src,
+			label: fmt.Sprintf("%s (%d ops)", fname, len(ops)),
+		})
 	}
 
 	regSrc, err := renderRegistryFile(product, groups)
@@ -173,10 +172,28 @@ func generate(manifestPath, outDir string) error {
 		return fmt.Errorf("formatting registry.go: %w", err)
 	}
 	regPath := filepath.Join(outDir, "registry.go")
-	if err := os.WriteFile(regPath, regSrc, 0o644); err != nil {
-		return fmt.Errorf("writing %s: %w", regPath, err)
+	rendered = append(rendered, renderedFile{
+		path:  regPath,
+		bytes: regSrc,
+		label: fmt.Sprintf("%s (%d groups, %d total ops)", regPath, len(groups), len(allOps)),
+	})
+
+	existing, err := filepath.Glob(filepath.Join(outDir, "*.go"))
+	if err != nil {
+		return err
 	}
-	fmt.Printf("  %s (%d groups, %d total ops)\n", regPath, len(groups), len(allOps))
+	for _, f := range existing {
+		if err := os.Remove(f); err != nil {
+			return fmt.Errorf("removing stale file %s: %w", f, err)
+		}
+	}
+
+	for _, rf := range rendered {
+		if err := os.WriteFile(rf.path, rf.bytes, 0o644); err != nil {
+			return fmt.Errorf("writing %s: %w", rf.path, err)
+		}
+		fmt.Printf("  %s\n", rf.label)
+	}
 	return nil
 }
 

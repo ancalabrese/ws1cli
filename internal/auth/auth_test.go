@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -37,13 +39,13 @@ func TestFetchOAuthToken(t *testing.T) {
 			wantErr:    true,
 		},
 		{
-			name:       "empty_token",
+			name:       "empty_token_error",
 			statusCode: http.StatusOK,
 			body:       `{"token_type":"Bearer"}`,
 			wantErr:    true,
 		},
 		{
-			name:       "invalid_json",
+			name:       "invalid_json_error",
 			statusCode: http.StatusInternalServerError,
 			body:       `not json`,
 			wantErr:    true,
@@ -89,33 +91,59 @@ func TestTransport_RoundTrip(t *testing.T) {
 		wantAuthHeader string
 		wantAccept     string
 		wantRefreshed  bool
+		wantExpiresAt  int64
 		wantErr        bool
 	}{
 		{
-			name:           "attaches_default_headers",
+			name:           "success",
 			expiresAt:      fixedNow.Unix() + 3600,
 			wantAuthHeader: "Bearer initial-tok",
 			wantAccept:     "application/json",
 		},
 		{
-			name:           "preserves_explicit_accept_version",
+			name:           "zero_expiry_skips_refresh",
+			expiresAt:      0,
+			wantAuthHeader: "Bearer initial-tok",
+			wantAccept:     "application/json",
+		},
+		{
+			name:           "explicit_accept_version_preserved",
 			reqAccept:      "application/json;version=2",
 			expiresAt:      fixedNow.Unix() + 3600,
 			wantAuthHeader: "Bearer initial-tok",
 			wantAccept:     "application/json;version=2",
 		},
 		{
-			name:           "refreshes_expiring_token",
+			name:           "expiring_token_refreshed",
 			expiresAt:      fixedNow.Unix() + 30,
 			refreshStatus:  http.StatusOK,
 			refreshBody:    `{"access_token":"refreshed-tok","expires_in":3600}`,
 			wantAuthHeader: "Bearer refreshed-tok",
 			wantAccept:     "application/json",
 			wantRefreshed:  true,
+			wantExpiresAt:  fixedNow.Unix() + 3600,
 		},
 		{
-			name:          "refresh_error_propagates",
-			expiresAt:     fixedNow.Unix() + 30,
+			name:           "zero_expires_in_disables_refresh_loop",
+			expiresAt:      fixedNow.Unix() + 30,
+			refreshStatus:  http.StatusOK,
+			refreshBody:    `{"access_token":"refreshed-no-exp","expires_in":0}`,
+			wantAuthHeader: "Bearer refreshed-no-exp",
+			wantAccept:     "application/json",
+			wantRefreshed:  true,
+			wantExpiresAt:  0,
+		},
+		{
+			name:           "refresh_failure_before_expiry_uses_current_token",
+			expiresAt:      fixedNow.Unix() + 30,
+			refreshStatus:  http.StatusUnauthorized,
+			refreshBody:    `{"error":"invalid_client","error_description":"transient"}`,
+			wantAuthHeader: "Bearer initial-tok",
+			wantAccept:     "application/json",
+		},
+		{
+			name:          "refresh_failure_after_expiry_error",
+			expiresAt:     fixedNow.Unix() - 5,
 			refreshStatus: http.StatusUnauthorized,
 			refreshBody:   `{"error":"invalid_client","error_description":"revoked"}`,
 			wantErr:       true,
@@ -125,6 +153,11 @@ func TestTransport_RoundTrip(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			tokenSrv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+				if tc.refreshStatus == 0 {
+					t.Errorf("unexpected token refresh call")
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
 				w.WriteHeader(tc.refreshStatus)
 				_, _ = w.Write([]byte(tc.refreshBody))
 			})
@@ -137,7 +170,11 @@ func TestTransport_RoundTrip(t *testing.T) {
 				w.WriteHeader(http.StatusOK)
 			})
 
-			var refreshedTok string
+			var (
+				refreshedTok string
+				refreshedExp int64
+				refreshed    bool
+			)
 			tr := NewTransport(TransportOptions{
 				Token:         "initial-tok",
 				Tenant:        "tenant-xyz",
@@ -149,7 +186,9 @@ func TestTransport_RoundTrip(t *testing.T) {
 				TokenClient:   tokenSrv.Client(),
 				Now:           func() time.Time { return fixedNow },
 				OnRefresh: func(tok string, exp int64) {
+					refreshed = true
 					refreshedTok = tok
+					refreshedExp = exp
 				},
 			})
 
@@ -179,10 +218,70 @@ func TestTransport_RoundTrip(t *testing.T) {
 			if gotAccept != tc.wantAccept {
 				t.Errorf("Accept = %q, want %q", gotAccept, tc.wantAccept)
 			}
-			if tc.wantRefreshed && refreshedTok != "refreshed-tok" {
-				t.Errorf("OnRefresh token = %q, want refreshed-tok", refreshedTok)
+			if refreshed != tc.wantRefreshed {
+				t.Errorf("OnRefresh called = %v, want %v", refreshed, tc.wantRefreshed)
+			}
+			if tc.wantRefreshed && (refreshedTok == "" || refreshedExp != tc.wantExpiresAt) {
+				t.Errorf("OnRefresh = (%q, %d), want non-empty token and exp %d", refreshedTok, refreshedExp, tc.wantExpiresAt)
 			}
 		})
+	}
+}
+
+func TestTransport_RoundTrip_ConcurrentRefresh(t *testing.T) {
+	fixedNow := time.Unix(1_700_000_000, 0)
+	var refreshCalls atomic.Int32
+
+	tokenSrv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		refreshCalls.Add(1)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"access_token":"concurrent-tok","expires_in":3600}`))
+	})
+
+	apiSrv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("Authorization"); got != "Bearer concurrent-tok" {
+			t.Errorf("Authorization = %q, want Bearer concurrent-tok", got)
+		}
+		w.WriteHeader(http.StatusOK)
+	})
+
+	tr := NewTransport(TransportOptions{
+		Token:         "expired-tok",
+		ClientID:      "cid",
+		ClientSecret:  "csec",
+		TokenEndpoint: tokenSrv.URL,
+		ExpiresAt:     fixedNow.Unix() - 10,
+		Base:          apiSrv.Client().Transport,
+		TokenClient:   tokenSrv.Client(),
+		Now:           func() time.Time { return fixedNow },
+	})
+
+	const workers = 8
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			<-start
+			req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, apiSrv.URL+"/mdm/devices", nil)
+			if err != nil {
+				t.Errorf("NewRequest error: %v", err)
+				return
+			}
+			resp, err := tr.RoundTrip(req)
+			if err != nil {
+				t.Errorf("RoundTrip error: %v", err)
+				return
+			}
+			_ = resp.Body.Close()
+		}()
+	}
+	close(start)
+	wg.Wait()
+
+	if got := refreshCalls.Load(); got != 1 {
+		t.Fatalf("refresh calls = %d, want 1", got)
 	}
 }
 
@@ -197,11 +296,11 @@ func TestJWTDisplayName(t *testing.T) {
 		token string
 		want  string
 	}{
-		{name: "name_claim", token: makeJWT(`{"name":"Ada Lovelace","sub":"123"}`), want: "Ada Lovelace"},
-		{name: "preferred_username_claim", token: makeJWT(`{"preferred_username":"ada","sub":"123"}`), want: "ada"},
-		{name: "email_claim", token: makeJWT(`{"email":"ada@example.com"}`), want: "ada@example.com"},
-		{name: "sub_claim", token: makeJWT(`{"sub":"client-42"}`), want: "client-42"},
-		{name: "malformed_token", token: "not-a-jwt", want: ""},
+		{name: "name_claim_returned", token: makeJWT(`{"name":"Ada Lovelace","sub":"123"}`), want: "Ada Lovelace"},
+		{name: "preferred_username_returned", token: makeJWT(`{"preferred_username":"ada","sub":"123"}`), want: "ada"},
+		{name: "email_claim_returned", token: makeJWT(`{"email":"ada@example.com"}`), want: "ada@example.com"},
+		{name: "sub_claim_returned", token: makeJWT(`{"sub":"client-42"}`), want: "client-42"},
+		{name: "malformed_token_empty", token: "not-a-jwt", want: ""},
 	}
 
 	for _, tc := range tests {

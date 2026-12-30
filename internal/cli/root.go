@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/ancalabrese/ws1cli/internal/api"
@@ -45,26 +47,52 @@ type appContext struct {
 	flags globalFlags
 }
 
-func (a *appContext) effectiveConfig() config.Config {
-	cfg, _ := a.deps.Store.Load()
-	if a.flags.server != "" {
-		cfg.Server = a.flags.server
+func loadConfigOrEmpty(store config.Store) (config.Config, error) {
+	cfg, err := store.Load()
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return config.Config{}, nil
+		}
+		return config.Config{}, fmt.Errorf("loading config: %w", err)
 	}
-	if a.flags.tenant != "" {
-		cfg.Tenant = a.flags.tenant
+	return cfg, nil
+}
+
+func normalizeServer(s string) string {
+	s = strings.TrimSpace(s)
+	s = strings.TrimPrefix(s, "https://")
+	s = strings.TrimPrefix(s, "http://")
+	return strings.TrimRight(s, "/")
+}
+
+func (a *appContext) effectiveConfig() (config.Config, error) {
+	cfg, err := loadConfigOrEmpty(a.deps.Store)
+	if err != nil {
+		return config.Config{}, err
 	}
-	if a.flags.token != "" {
-		cfg.Token = a.flags.token
+	if srv := cmp.Or(a.flags.server, os.Getenv("WS1_SERVER")); srv != "" {
+		cfg.Server = srv
+	}
+	cfg.Server = normalizeServer(cfg.Server)
+
+	if ten := cmp.Or(a.flags.tenant, os.Getenv("WS1_TENANT")); ten != "" {
+		cfg.Tenant = ten
+	}
+	if tok := cmp.Or(a.flags.token, os.Getenv("WS1_TOKEN")); tok != "" {
+		cfg.Token = tok
 		cfg.ExpiresAt = 0
 		cfg.ClientID = ""
 		cfg.ClientSecret = ""
 		cfg.TokenEndpoint = ""
 	}
-	return cfg
+	return cfg, nil
 }
 
 func (a *appContext) newAPIClient(cmd *cobra.Command) (*api.Client, error) {
-	cfg := a.effectiveConfig()
+	cfg, err := a.effectiveConfig()
+	if err != nil {
+		return nil, err
+	}
 	if cfg.Server == "" {
 		return nil, errors.New("server not configured — run 'ws1 config --server <hostname>' first")
 	}
@@ -137,9 +165,9 @@ func NewRootCmd(deps Dependencies) *cobra.Command {
 		SilenceUsage: true,
 	}
 
-	root.PersistentFlags().StringVar(&app.flags.server, "server", os.Getenv("WS1_SERVER"), "Server hostname override [WS1_SERVER]")
-	root.PersistentFlags().StringVar(&app.flags.token, "token", os.Getenv("WS1_TOKEN"), "Bearer token override [WS1_TOKEN]")
-	root.PersistentFlags().StringVar(&app.flags.tenant, "tenant", os.Getenv("WS1_TENANT"), "aw-tenant-code override [WS1_TENANT]")
+	root.PersistentFlags().StringVar(&app.flags.server, "server", "", "Server hostname override [WS1_SERVER]")
+	root.PersistentFlags().StringVar(&app.flags.token, "token", "", "Bearer token override [WS1_TOKEN]")
+	root.PersistentFlags().StringVar(&app.flags.tenant, "tenant", "", "aw-tenant-code override [WS1_TENANT]")
 	root.PersistentFlags().BoolVar(&app.flags.raw, "raw", false, "Print raw response body without JSON pretty-printing")
 	root.PersistentFlags().BoolVarP(&app.flags.verbose, "verbose", "v", false, "Log HTTP request and response metadata to stderr")
 	root.PersistentFlags().DurationVar(&app.flags.timeout, "timeout", 30*time.Second, "HTTP request timeout")

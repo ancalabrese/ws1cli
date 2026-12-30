@@ -187,6 +187,9 @@ func ResolveBody(rawBody string, stdin io.Reader) (io.Reader, error) {
 func buildURL(baseURL, pathTemplate string, pathParams, queryParams map[string]string) (string, error) {
 	resolved := pathTemplate
 	for k, v := range pathParams {
+		if v == "" {
+			return "", fmt.Errorf("empty value for path parameter %q", k)
+		}
 		resolved = strings.ReplaceAll(resolved, "{"+k+"}", url.PathEscape(v))
 	}
 	if strings.Contains(resolved, "{") && strings.Contains(resolved, "}") {

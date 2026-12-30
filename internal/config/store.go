@@ -9,8 +9,11 @@ import (
 
 // Store abstracts persistent config storage so callers and tests can inject it.
 type Store interface {
+	// Load reads and returns the stored configuration.
 	Load() (Config, error)
+	// Save persists cfg atomically to storage.
 	Save(cfg Config) error
+	// Delete removes the stored configuration if it exists.
 	Delete() error
 }
 
@@ -47,22 +50,42 @@ func (s *FileStore) Load() (Config, error) {
 	return cfg, nil
 }
 
-// Save writes cfg as indented JSON with 0600 permissions.
+// Save writes cfg atomically via a temporary file with 0600 permissions.
 func (s *FileStore) Save(cfg Config) error {
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
+	dir := filepath.Dir(s.path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(s.path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	tmp, err := os.CreateTemp(dir, ".config-*.tmp")
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(f)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(cfg); err != nil {
-		_ = f.Close()
+	tmpPath := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
 		return err
 	}
-	return f.Close()
+	enc := json.NewEncoder(tmp)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(cfg); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, s.path); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
 }
 
 // Delete removes the config file if present.

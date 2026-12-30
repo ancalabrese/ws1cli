@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
+	"os"
 
 	"github.com/ancalabrese/ws1cli/internal/config"
 	"github.com/spf13/cobra"
@@ -22,8 +24,10 @@ func newLogoutCmd(store config.Store) *cobra.Command {
 			}
 			cfg, err := store.Load()
 			if err != nil {
-				// Nothing to clear if no config exists yet.
-				return nil
+				if errors.Is(err, os.ErrNotExist) {
+					return nil
+				}
+				return fmt.Errorf("loading config: %w", err)
 			}
 			cfg.ClearAuth()
 			if err := store.Save(cfg); err != nil {

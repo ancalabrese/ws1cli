@@ -136,14 +136,23 @@ func (t *Transport) credentials(ctx context.Context) (string, string, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
+	now := t.now().Unix()
 	if t.clientID != "" && t.clientSecret != "" && t.tokenEndpoint != "" &&
-		t.expiresAt > 0 && t.now().Unix() >= t.expiresAt-60 {
+		t.expiresAt > 0 && now >= t.expiresAt-60 {
 		resp, err := FetchOAuthToken(ctx, t.tokenClient, t.tokenEndpoint, t.clientID, t.clientSecret)
 		if err != nil {
+			// If the current token has not actually expired yet, fall back to it.
+			if t.token != "" && now < t.expiresAt {
+				return t.token, t.tenant, nil
+			}
 			return "", "", fmt.Errorf("refreshing access token: %w", err)
 		}
 		t.token = resp.AccessToken
-		t.expiresAt = t.now().Unix() + int64(resp.ExpiresIn)
+		if resp.ExpiresIn > 0 {
+			t.expiresAt = now + int64(resp.ExpiresIn)
+		} else {
+			t.expiresAt = 0
+		}
 		if t.onRefresh != nil {
 			t.onRefresh(t.token, t.expiresAt)
 		}

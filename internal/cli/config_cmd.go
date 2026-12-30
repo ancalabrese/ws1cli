@@ -27,7 +27,10 @@ Example first-time setup:
   ws1 config --server as1831.awmdm.com --version 2607
   ws1 login --client-id <id> --secret <secret>`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, _ := store.Load()
+			cfg, err := loadConfigOrEmpty(store)
+			if err != nil {
+				return err
+			}
 
 			anySet := cmd.Flags().Changed("server") ||
 				cmd.Flags().Changed("tenant") ||
@@ -39,7 +42,7 @@ Example first-time setup:
 			}
 
 			if cmd.Flags().Changed("server") {
-				cfg.Server = server
+				cfg.Server = normalizeServer(server)
 			}
 			if cmd.Flags().Changed("tenant") {
 				cfg.Tenant = tenant
@@ -71,7 +74,7 @@ func printConfig(cmd *cobra.Command, cfg config.Config) {
 	fmt.Fprintf(out, "  version: %s\n", orUnset(cfg.Version.String()))
 	fmt.Fprintf(out, "  tenant:  %s\n", orUnset(cfg.Tenant))
 	if cfg.Token != "" {
-		fmt.Fprintf(out, "  token:   %s…\n", cfg.Token[:min(16, len(cfg.Token))])
+		fmt.Fprintln(out, "  token:   (set)")
 	} else {
 		fmt.Fprintf(out, "  token:   %s\n", orUnset(""))
 	}

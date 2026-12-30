@@ -17,32 +17,32 @@ func TestPrintResponse(t *testing.T) {
 		wantErr    bool
 	}{
 		{
-			name:       "pretty_json",
+			name:       "success",
 			statusCode: http.StatusOK,
 			body:       `{"a":1}`,
 			wantOut:    "{\n  \"a\": 1\n}\n",
 		},
 		{
-			name:       "raw_json",
+			name:       "raw_flag_prints_unformatted",
 			statusCode: http.StatusOK,
 			body:       `{"a":1}`,
 			raw:        true,
 			wantOut:    `{"a":1}`,
 		},
 		{
-			name:       "non_json_body",
+			name:       "non_json_body_printed_verbatim",
 			statusCode: http.StatusOK,
 			body:       "plain text",
 			wantOut:    "plain text",
 		},
 		{
-			name:       "empty_body",
+			name:       "empty_body_writes_nothing",
 			statusCode: http.StatusNoContent,
 			body:       "",
 			wantOut:    "",
 		},
 		{
-			name:       "http_error_status",
+			name:       "non_2xx_status_error",
 			statusCode: http.StatusNotAcceptable,
 			body:       `{"errorCode":1001}`,
 			wantErr:    true,
