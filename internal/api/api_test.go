@@ -12,6 +12,13 @@ import (
 	"testing"
 )
 
+func newTestServer(t *testing.T, handler http.HandlerFunc) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
 func TestClient_Execute(t *testing.T) {
 	var (
 		gotMethod      string
@@ -22,7 +29,7 @@ func TestClient_Execute(t *testing.T) {
 		gotBody        string
 	)
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 		gotMethod = r.Method
 		gotPath = r.URL.RawPath
 		if gotPath == "" {
@@ -35,8 +42,7 @@ func TestClient_Execute(t *testing.T) {
 		gotBody = string(b)
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"ok":true}`))
-	}))
-	defer srv.Close()
+	})
 
 	var errBuf bytes.Buffer
 	client := &Client{
@@ -54,7 +60,7 @@ func TestClient_Execute(t *testing.T) {
 		HasBody:      true,
 	}
 
-	status, respBody, err := client.Execute(context.Background(), op, RequestInput{
+	status, respBody, err := client.Execute(context.Background(), op, RequestConfig{
 		PathParams:  map[string]string{"deviceUuid": "abc-123", "commandName": "DeviceQuery"},
 		QueryParams: map[string]string{"dryrun": "true"},
 		Body:        strings.NewReader(`{"note":"hi"}`),
@@ -94,7 +100,7 @@ func TestClient_Execute_UnresolvedPathParam(t *testing.T) {
 		Method:       http.MethodGet,
 		PathTemplate: "/mdm/devices/{id}",
 	}
-	if _, _, err := client.Execute(context.Background(), op, RequestInput{}); err == nil {
+	if _, _, err := client.Execute(context.Background(), op, RequestConfig{}); err == nil {
 		t.Fatal("expected error for unresolved path parameter, got nil")
 	}
 }
@@ -123,14 +129,11 @@ func TestResolveBody(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			r, err := ResolveBody(tc.spec, strings.NewReader(tc.stdin))
-			if tc.wantErr {
-				if err == nil {
-					t.Fatal("ResolveBody expected error, got nil")
-				}
-				return
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("ResolveBody() error = %v, wantErr %v", err, tc.wantErr)
 			}
-			if err != nil {
-				t.Fatalf("ResolveBody unexpected error: %v", err)
+			if tc.wantErr {
+				return
 			}
 			if tc.wantNil {
 				if r != nil {

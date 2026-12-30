@@ -124,12 +124,12 @@ func newOperationCmd(app *appContext, op api.Operation) *cobra.Command {
 				return err
 			}
 
-			status, respBody, err := client.Execute(cmd.Context(), op, api.RequestInput{
-				PathParams:          pathParams,
-				QueryParams:         queryParams,
-				Body:                bodyReader,
-				AcceptOverride:      acceptOverride,
-				ContentTypeOverride: contentTypeOverride,
+			status, respBody, err := client.Execute(cmd.Context(), op, api.RequestConfig{
+				PathParams:  pathParams,
+				QueryParams: queryParams,
+				Body:        bodyReader,
+				Accept:      acceptOverride,
+				ContentType: contentTypeOverride,
 			})
 			if err != nil {
 				return err

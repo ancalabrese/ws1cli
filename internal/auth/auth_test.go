@@ -9,6 +9,13 @@ import (
 	"time"
 )
 
+func newTestServer(t *testing.T, handler http.HandlerFunc) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
 func TestFetchOAuthToken(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -45,7 +52,7 @@ func TestFetchOAuthToken(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			srv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 				if err := r.ParseForm(); err != nil {
 					t.Errorf("ParseForm failed: %v", err)
 				}
@@ -54,18 +61,14 @@ func TestFetchOAuthToken(t *testing.T) {
 				}
 				w.WriteHeader(tc.statusCode)
 				_, _ = w.Write([]byte(tc.body))
-			}))
-			defer srv.Close()
+			})
 
 			resp, err := FetchOAuthToken(context.Background(), srv.Client(), srv.URL, "cid", "csec")
-			if tc.wantErr {
-				if err == nil {
-					t.Fatalf("FetchOAuthToken expected error, got %+v", resp)
-				}
-				return
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("FetchOAuthToken() error = %v, wantErr %v", err, tc.wantErr)
 			}
-			if err != nil {
-				t.Fatalf("FetchOAuthToken unexpected error: %v", err)
+			if tc.wantErr {
+				return
 			}
 			if resp.AccessToken != tc.wantToken {
 				t.Fatalf("AccessToken = %q, want %q", resp.AccessToken, tc.wantToken)
@@ -121,20 +124,18 @@ func TestTransport_RoundTrip(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			tokenSrv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(tc.refreshStatus)
 				_, _ = w.Write([]byte(tc.refreshBody))
-			}))
-			defer tokenSrv.Close()
+			})
 
 			var gotAuth, gotTenant, gotAccept string
-			apiSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			apiSrv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 				gotAuth = r.Header.Get("Authorization")
 				gotTenant = r.Header.Get("aw-tenant-code")
 				gotAccept = r.Header.Get("Accept")
 				w.WriteHeader(http.StatusOK)
-			}))
-			defer apiSrv.Close()
+			})
 
 			var refreshedTok string
 			tr := NewTransport(TransportOptions{
@@ -161,14 +162,11 @@ func TestTransport_RoundTrip(t *testing.T) {
 			}
 
 			resp, err := tr.RoundTrip(req)
-			if tc.wantErr {
-				if err == nil {
-					t.Fatalf("RoundTrip expected error, got nil")
-				}
-				return
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("RoundTrip() error = %v, wantErr %v", err, tc.wantErr)
 			}
-			if err != nil {
-				t.Fatalf("RoundTrip unexpected error: %v", err)
+			if tc.wantErr {
+				return
 			}
 			_ = resp.Body.Close()
 

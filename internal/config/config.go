@@ -1,25 +1,29 @@
 package config
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 )
 
 // Config holds persistent CLI configuration and OAuth2 credentials.
 type Config struct {
-	Server        string  `json:"server"`
-	Version       Version `json:"version"`
-	Token         string  `json:"token"`
-	Tenant        string  `json:"tenant,omitempty"`
-	ClientID      string  `json:"client_id,omitempty"`
-	ClientSecret  string  `json:"client_secret,omitempty"`
-	TokenEndpoint string  `json:"token_endpoint,omitempty"`
-	ExpiresAt     int64   `json:"expires_at,omitempty"`
+	// Server is the Workspace ONE UEM API hostname (e.g. "as1831.awmdm.com").
+	Server string `json:"server"`
+	// Version is the configured Workspace ONE UEM release version.
+	Version Version `json:"version"`
+	// Token is the active OAuth2 bearer access token.
+	Token string `json:"token"`
+	// Tenant is the optional aw-tenant-code header value.
+	Tenant string `json:"tenant,omitempty"`
+	// ClientID is the OAuth2 client ID used for automatic token refresh.
+	ClientID string `json:"client_id,omitempty"`
+	// ClientSecret is the OAuth2 client secret used for automatic token refresh.
+	ClientSecret string `json:"client_secret,omitempty"`
+	// TokenEndpoint is the OAuth2 token URL used for automatic refresh.
+	TokenEndpoint string `json:"token_endpoint,omitempty"`
+	// ExpiresAt is the Unix timestamp when Token expires.
+	ExpiresAt int64 `json:"expires_at,omitempty"`
 }
 
 // ClearAuth removes authentication fields while keeping server, version, and tenant.
@@ -35,11 +39,17 @@ func (c *Config) ClearAuth() {
 type Version int
 
 const (
+	// V2410 represents Workspace ONE UEM release 2410.
 	V2410 Version = iota + 1
+	// V2506 represents Workspace ONE UEM release 2506.
 	V2506
+	// V2509 represents Workspace ONE UEM release 2509.
 	V2509
+	// V2602 represents Workspace ONE UEM release 2602.
 	V2602
+	// V2604 represents Workspace ONE UEM release 2604.
 	V2604
+	// V2607 represents Workspace ONE UEM release 2607.
 	V2607
 )
 
@@ -83,6 +93,7 @@ func ParseVersion(s string) (Version, error) {
 
 // VersionFlag implements pflag.Value for UEM release versions.
 type VersionFlag struct {
+	// Value holds the parsed UEM release version.
 	Value Version
 }
 
@@ -111,71 +122,4 @@ func (f *VersionFlag) Set(s string) error {
 	}
 	f.Value = v
 	return nil
-}
-
-// Store abstracts persistent config storage so callers and tests can inject it.
-type Store interface {
-	Load() (Config, error)
-	Save(cfg Config) error
-	Delete() error
-}
-
-// FileStore persists Config as JSON at a filesystem path.
-type FileStore struct {
-	path string
-}
-
-// NewFileStore returns a FileStore targeting path.
-func NewFileStore(path string) *FileStore {
-	return &FileStore{path: path}
-}
-
-// DefaultFileStore returns a FileStore at the standard user config directory.
-func DefaultFileStore() (*FileStore, error) {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return nil, err
-	}
-	return NewFileStore(filepath.Join(dir, "ws1", "config.json")), nil
-}
-
-// Load reads and decodes the JSON config file.
-func (s *FileStore) Load() (Config, error) {
-	f, err := os.Open(s.path)
-	if err != nil {
-		return Config{}, err
-	}
-	defer f.Close()
-	var cfg Config
-	if err := json.NewDecoder(f).Decode(&cfg); err != nil {
-		return Config{}, err
-	}
-	return cfg, nil
-}
-
-// Save writes cfg as indented JSON with 0600 permissions.
-func (s *FileStore) Save(cfg Config) error {
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(s.path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	enc := json.NewEncoder(f)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(cfg); err != nil {
-		_ = f.Close()
-		return err
-	}
-	return f.Close()
-}
-
-// Delete removes the config file if present.
-func (s *FileStore) Delete() error {
-	err := os.Remove(s.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	return err
 }

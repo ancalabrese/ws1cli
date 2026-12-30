@@ -14,10 +14,15 @@ import (
 
 // OAuthTokenResponse represents an OAuth2 token endpoint payload.
 type OAuthTokenResponse struct {
+	// AccessToken is the issued bearer token.
 	AccessToken string `json:"access_token"`
-	TokenType   string `json:"token_type"`
-	ExpiresIn   int    `json:"expires_in"`
-	Error       string `json:"error"`
+	// TokenType is the OAuth2 token type (typically "Bearer").
+	TokenType string `json:"token_type"`
+	// ExpiresIn is the token lifetime in seconds.
+	ExpiresIn int `json:"expires_in"`
+	// Error is the OAuth2 error code returned on failure.
+	Error string `json:"error"`
+	// Description provides additional detail for Error.
 	Description string `json:"error_description"`
 }
 
@@ -55,7 +60,7 @@ func FetchOAuthToken(ctx context.Context, client *http.Client, endpoint, clientI
 	if tr.Error != "" {
 		return nil, fmt.Errorf("%s: %s", tr.Error, tr.Description)
 	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		return nil, fmt.Errorf("token endpoint returned HTTP %d", resp.StatusCode)
 	}
 	if tr.AccessToken == "" {
@@ -66,16 +71,26 @@ func FetchOAuthToken(ctx context.Context, client *http.Client, endpoint, clientI
 
 // TransportOptions configures an authenticated HTTP RoundTripper.
 type TransportOptions struct {
-	Token         string
-	Tenant        string
-	ClientID      string
-	ClientSecret  string
+	// Token is the initial bearer access token.
+	Token string
+	// Tenant is the aw-tenant-code header value.
+	Tenant string
+	// ClientID is the OAuth2 client ID used for automatic token refresh.
+	ClientID string
+	// ClientSecret is the OAuth2 client secret used for automatic token refresh.
+	ClientSecret string
+	// TokenEndpoint is the OAuth2 token URL used for automatic refresh.
 	TokenEndpoint string
-	ExpiresAt     int64
-	Base          http.RoundTripper
-	TokenClient   *http.Client
-	Now           func() time.Time
-	OnRefresh     func(token string, expiresAt int64)
+	// ExpiresAt is the Unix timestamp when Token expires; 0 disables auto-refresh.
+	ExpiresAt int64
+	// Base is the underlying http.RoundTripper; http.DefaultTransport is used if nil.
+	Base http.RoundTripper
+	// TokenClient is the HTTP client used to call TokenEndpoint.
+	TokenClient *http.Client
+	// Now returns the current time; time.Now is used if nil.
+	Now func() time.Time
+	// OnRefresh is invoked with the new token and expiry after a successful refresh.
+	OnRefresh func(token string, expiresAt int64)
 }
 
 // Transport injects WS1 authentication headers and refreshes expiring OAuth2 tokens.
@@ -117,16 +132,15 @@ func NewTransport(opts TransportOptions) *Transport {
 	}
 }
 
-// RoundTrip refreshes the token if within 60 seconds of expiry, attaches auth headers,
-// and forwards the request to the underlying RoundTripper.
-func (t *Transport) RoundTrip(r *http.Request) (*http.Response, error) {
+func (t *Transport) credentials(ctx context.Context) (string, string, error) {
 	t.mu.Lock()
+	defer t.mu.Unlock()
+
 	if t.clientID != "" && t.clientSecret != "" && t.tokenEndpoint != "" &&
 		t.expiresAt > 0 && t.now().Unix() >= t.expiresAt-60 {
-		resp, err := FetchOAuthToken(r.Context(), t.tokenClient, t.tokenEndpoint, t.clientID, t.clientSecret)
+		resp, err := FetchOAuthToken(ctx, t.tokenClient, t.tokenEndpoint, t.clientID, t.clientSecret)
 		if err != nil {
-			t.mu.Unlock()
-			return nil, fmt.Errorf("refreshing access token: %w", err)
+			return "", "", fmt.Errorf("refreshing access token: %w", err)
 		}
 		t.token = resp.AccessToken
 		t.expiresAt = t.now().Unix() + int64(resp.ExpiresIn)
@@ -134,9 +148,16 @@ func (t *Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 			t.onRefresh(t.token, t.expiresAt)
 		}
 	}
-	tok := t.token
-	ten := t.tenant
-	t.mu.Unlock()
+	return t.token, t.tenant, nil
+}
+
+// RoundTrip refreshes the token if within 60 seconds of expiry, attaches auth headers,
+// and forwards the request to the underlying RoundTripper.
+func (t *Transport) RoundTrip(r *http.Request) (*http.Response, error) {
+	tok, ten, err := t.credentials(r.Context())
+	if err != nil {
+		return nil, err
+	}
 
 	clone := r.Clone(r.Context())
 	if tok != "" {

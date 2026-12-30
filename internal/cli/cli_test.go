@@ -53,17 +53,23 @@ func TestConfigCmd(t *testing.T) {
 	}
 }
 
+func newTestServer(t *testing.T, handler http.HandlerFunc) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
 func TestLoginAndLogoutCmd(t *testing.T) {
 	store := config.NewFileStore(filepath.Join(t.TempDir(), "config.json"))
 	if err := store.Save(config.Config{Server: "as1831.awmdm.com", Version: config.V2607, Tenant: "t1"}); err != nil {
 		t.Fatalf("Save error: %v", err)
 	}
 
-	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	tokenSrv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"access_token":"tok-fresh","expires_in":3600}`))
-	}))
-	defer tokenSrv.Close()
+	})
 
 	fixedNow := time.Unix(1_700_000_000, 0)
 	deps := cli.Dependencies{
@@ -131,13 +137,12 @@ func TestOperationExecution_OmitsUnsetNonStringQueryFlags(t *testing.T) {
 	}
 
 	var gotQuery, gotAccept string
-	apiSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	apiSrv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 		gotQuery = r.URL.RawQuery
 		gotAccept = r.Header.Get("Accept")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"Devices":[]}`))
-	}))
-	defer apiSrv.Close()
+	})
 
 	ops := []api.Operation{
 		{

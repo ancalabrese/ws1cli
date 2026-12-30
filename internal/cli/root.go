@@ -15,13 +15,20 @@ import (
 
 // Dependencies holds injectable collaborators for constructing the root CLI command.
 type Dependencies struct {
-	Store             config.Store
-	Operations        []api.Operation
-	BaseTransport     http.RoundTripper
-	TokenClient       *http.Client
-	Now               func() time.Time
+	// Store persists CLI configuration and OAuth2 credentials.
+	Store config.Store
+	// Operations lists the generated API operations to register as subcommands.
+	Operations []api.Operation
+	// BaseTransport overrides http.DefaultTransport when non-nil.
+	BaseTransport http.RoundTripper
+	// TokenClient overrides the HTTP client used for OAuth2 token requests.
+	TokenClient *http.Client
+	// Now returns the current time; defaults to time.Now when nil.
+	Now func() time.Time
+	// TokenEndpointFunc maps a region name to an OAuth2 token URL.
 	TokenEndpointFunc func(region string) string
-	BaseURLFunc       func(server string) string
+	// BaseURLFunc maps a configured server hostname to the API base URL.
+	BaseURLFunc func(server string) string
 }
 
 type globalFlags struct {

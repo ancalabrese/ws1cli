@@ -19,16 +19,22 @@ import (
 
 // Manifest lists the API specification files to compile into CLI operations.
 type Manifest struct {
-	Product string      `json:"product"`
-	Release string      `json:"release"`
-	Specs   []SpecEntry `json:"specs"`
+	// Product identifies the Workspace ONE product family (e.g. "uem").
+	Product string `json:"product"`
+	// Release identifies the target product release (e.g. "2607").
+	Release string `json:"release"`
+	// Specs lists the specification files to process.
+	Specs []SpecEntry `json:"specs"`
 }
 
 // SpecEntry points to one OpenAPI 3.0 or Swagger 2.0 JSON specification.
 type SpecEntry struct {
-	Group   string `json:"group"`
+	// Group is the top-level CLI command group (e.g. "mdm", "mam").
+	Group string `json:"group"`
+	// Version is the API media-type version (e.g. "1", "2", "3").
 	Version string `json:"version"`
-	File    string `json:"file"`
+	// File is the spec path relative to the manifest directory.
+	File string `json:"file"`
 }
 
 type paramSpec struct {
