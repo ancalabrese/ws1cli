@@ -1,14 +1,12 @@
 package api
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 )
 
@@ -162,33 +160,6 @@ func (c *Client) Execute(ctx context.Context, op Operation, cfg RequestConfig) (
 	}
 
 	return resp.StatusCode, body, nil
-}
-
-// ResolveBody interprets a CLI --body argument:
-//   - empty string returns nil
-//   - "-" reads from stdin
-//   - "@<path>" reads from the specified file
-//   - any other value is used verbatim as the request body
-func ResolveBody(rawBody string, stdin io.Reader) (io.Reader, error) {
-	if rawBody == "" {
-		return nil, nil
-	}
-	if rawBody == "-" {
-		data, err := io.ReadAll(stdin)
-		if err != nil {
-			return nil, fmt.Errorf("reading body from stdin: %w", err)
-		}
-		return bytes.NewReader(data), nil
-	}
-	if strings.HasPrefix(rawBody, "@") {
-		path := rawBody[1:]
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return nil, fmt.Errorf("reading body file %q: %w", path, err)
-		}
-		return bytes.NewReader(data), nil
-	}
-	return strings.NewReader(rawBody), nil
 }
 
 func buildURL(baseURL, pathTemplate string, pathParams, queryParams map[string]string) (string, error) {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -133,9 +134,14 @@ func newOperationCmd(app *appContext, op api.Operation) *cobra.Command {
 				}
 			}
 
-			bodyReader, err := api.ResolveBody(bodySpec, cmd.InOrStdin())
+			bodyBytes, err := resolveBody(bodySpec, cmd.InOrStdin())
 			if err != nil {
 				return err
+			}
+
+			var bodyReader io.Reader
+			if bodyBytes != nil {
+				bodyReader = bytes.NewReader(bodyBytes)
 			}
 
 			reqCfg := api.RequestConfig{
@@ -147,7 +153,7 @@ func newOperationCmd(app *appContext, op api.Operation) *cobra.Command {
 			}
 
 			if dryRun {
-				return executeDryRun(cmd, client, cfg, op, reqCfg, app.flags.raw)
+				return executeDryRun(cmd, client, cfg, op, reqCfg, bodyBytes, app.flags.raw)
 			}
 
 			status, respBody, err := client.Execute(cmd.Context(), op, reqCfg)
@@ -203,16 +209,34 @@ func newOperationCmd(app *appContext, op api.Operation) *cobra.Command {
 	return cmd
 }
 
-func executeDryRun(cmd *cobra.Command, client *api.Client, cfg config.Config, op api.Operation, reqCfg api.RequestConfig, raw bool) error {
-	var bodyBytes []byte
-	if reqCfg.Body != nil {
-		var err error
-		bodyBytes, err = io.ReadAll(reqCfg.Body)
-		if err != nil {
-			return fmt.Errorf("reading request body: %w", err)
-		}
-		reqCfg.Body = bytes.NewReader(bodyBytes)
+// resolveBody interprets a CLI --body argument:
+//   - empty string returns nil (no body)
+//   - "-" reads from stdin
+//   - "@<path>" reads from the specified file
+//   - any other value is used verbatim
+func resolveBody(rawBody string, stdin io.Reader) ([]byte, error) {
+	if rawBody == "" {
+		return nil, nil
 	}
+	if rawBody == "-" {
+		data, err := io.ReadAll(stdin)
+		if err != nil {
+			return nil, fmt.Errorf("reading body from stdin: %w", err)
+		}
+		return data, nil
+	}
+	if strings.HasPrefix(rawBody, "@") {
+		path := rawBody[1:]
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("reading body file %q: %w", path, err)
+		}
+		return data, nil
+	}
+	return []byte(rawBody), nil
+}
+
+func executeDryRun(cmd *cobra.Command, client *api.Client, cfg config.Config, op api.Operation, reqCfg api.RequestConfig, bodyBytes []byte, raw bool) error {
 	req, err := client.BuildRequest(cmd.Context(), op, reqCfg)
 	if err != nil {
 		return err
