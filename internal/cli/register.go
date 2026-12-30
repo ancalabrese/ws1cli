@@ -146,25 +146,7 @@ func newOperationCmd(app *appContext, op api.Operation) *cobra.Command {
 			}
 
 			if dryRun {
-				var bodyBytes []byte
-				if reqCfg.Body != nil {
-					bodyBytes, err = io.ReadAll(reqCfg.Body)
-					if err != nil {
-						return fmt.Errorf("reading request body: %w", err)
-					}
-					reqCfg.Body = bytes.NewReader(bodyBytes)
-				}
-				req, err := client.BuildRequest(cmd.Context(), op, reqCfg)
-				if err != nil {
-					return err
-				}
-				if cfg.Token != "" {
-					req.Header.Set("Authorization", "Bearer <redacted>")
-				}
-				if cfg.Tenant != "" {
-					req.Header.Set("aw-tenant-code", cfg.Tenant)
-				}
-				return output.PrintDryRun(cmd.OutOrStdout(), req, bodyBytes, app.flags.raw)
+				return executeDryRun(cmd, client, cfg, op, reqCfg, app.flags.raw)
 			}
 
 			status, respBody, err := client.Execute(cmd.Context(), op, reqCfg)
@@ -218,4 +200,27 @@ func newOperationCmd(app *appContext, op api.Operation) *cobra.Command {
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Print the resolved API request without sending it")
 
 	return cmd
+}
+
+func executeDryRun(cmd *cobra.Command, client *api.Client, cfg config.Config, op api.Operation, reqCfg api.RequestConfig, raw bool) error {
+	var bodyBytes []byte
+	if reqCfg.Body != nil {
+		var err error
+		bodyBytes, err = io.ReadAll(reqCfg.Body)
+		if err != nil {
+			return fmt.Errorf("reading request body: %w", err)
+		}
+		reqCfg.Body = bytes.NewReader(bodyBytes)
+	}
+	req, err := client.BuildRequest(cmd.Context(), op, reqCfg)
+	if err != nil {
+		return err
+	}
+	if cfg.Token != "" {
+		req.Header.Set("Authorization", "Bearer <redacted>")
+	}
+	if cfg.Tenant != "" {
+		req.Header.Set("aw-tenant-code", cfg.Tenant)
+	}
+	return output.PrintDryRun(cmd.OutOrStdout(), req, bodyBytes, raw)
 }
