@@ -1,0 +1,17 @@
+{
+  "product": "uem",
+  "release": "2607",
+  "specs": [
+    { "group": "mam", "version": "1", "file": "uem/mamv1.json" },
+    { "group": "mam", "version": "2", "file": "uem/mamv2.json" },
+    { "group": "mcm", "version": "1", "file": "uem/mcmv1.json" },
+    { "group": "mdm", "version": "1", "file": "uem/mdmv1.json" },
+    { "group": "mdm", "version": "2", "file": "uem/mdmv2.json" },
+    { "group": "mdm", "version": "3", "file": "uem/mdmv3.json" },
+    { "group": "mdm", "version": "4", "file": "uem/mdmv4.json" },
+    { "group": "mem", "version": "1", "file": "uem/memv1.json" },
+    { "group": "system", "version": "1", "file": "uem/systemv1.json" },
+    { "group": "system", "version": "2", "file": "uem/systemv2.json" },
+    { "group": "system", "version": "3", "file": "uem/systemv3.json" }
+  ]
+}
