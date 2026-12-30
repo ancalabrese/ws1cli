@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/ancalabrese/ws1cli/internal/api"
+	"github.com/ancalabrese/ws1cli/internal/auth"
 	"github.com/ancalabrese/ws1cli/internal/config"
 	"github.com/ancalabrese/ws1cli/internal/output"
 	"github.com/spf13/cobra"
@@ -216,11 +217,10 @@ func executeDryRun(cmd *cobra.Command, client *api.Client, cfg config.Config, op
 	if err != nil {
 		return err
 	}
+	tok := ""
 	if cfg.Token != "" {
-		req.Header.Set("Authorization", "Bearer <redacted>")
+		tok = "<redacted>"
 	}
-	if cfg.Tenant != "" {
-		req.Header.Set("aw-tenant-code", cfg.Tenant)
-	}
+	auth.ApplyHeaders(req, tok, cfg.Tenant)
 	return output.PrintDryRun(cmd.OutOrStdout(), req, bodyBytes, raw)
 }

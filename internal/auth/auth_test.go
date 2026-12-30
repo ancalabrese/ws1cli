@@ -311,3 +311,59 @@ func TestJWTDisplayName(t *testing.T) {
 		})
 	}
 }
+
+func TestApplyHeaders(t *testing.T) {
+	tests := []struct {
+		name          string
+		token         string
+		tenant        string
+		initialAccept string
+		wantAuth      string
+		wantTenant    string
+		wantAccept    string
+	}{
+		{
+			name:       "success",
+			token:      "tok-1",
+			tenant:     "t1",
+			wantAuth:   "Bearer tok-1",
+			wantTenant: "t1",
+			wantAccept: "application/json",
+		},
+		{
+			name:          "preserves_existing_accept",
+			token:         "tok-1",
+			initialAccept: "application/json;version=3",
+			wantAuth:      "Bearer tok-1",
+			wantAccept:    "application/json;version=3",
+		},
+		{
+			name:       "empty_credentials_omit_auth_headers",
+			wantAccept: "application/json",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			req, err := http.NewRequest(http.MethodGet, "https://example.com/API/mdm/devices", nil)
+			if err != nil {
+				t.Fatalf("NewRequest error: %v", err)
+			}
+			if tc.initialAccept != "" {
+				req.Header.Set("Accept", tc.initialAccept)
+			}
+
+			ApplyHeaders(req, tc.token, tc.tenant)
+
+			if got := req.Header.Get("Authorization"); got != tc.wantAuth {
+				t.Errorf("Authorization = %q, want %q", got, tc.wantAuth)
+			}
+			if got := req.Header.Get("aw-tenant-code"); got != tc.wantTenant {
+				t.Errorf("aw-tenant-code = %q, want %q", got, tc.wantTenant)
+			}
+			if got := req.Header.Get("Accept"); got != tc.wantAccept {
+				t.Errorf("Accept = %q, want %q", got, tc.wantAccept)
+			}
+		})
+	}
+}
