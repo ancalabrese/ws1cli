@@ -102,31 +102,38 @@ type Client struct {
 	ErrOut io.Writer
 }
 
-// Execute builds and sends the HTTP request for op and returns the status code and response body.
-func (c *Client) Execute(ctx context.Context, op Operation, cfg RequestConfig) (int, []byte, error) {
+// BuildRequest constructs the HTTP request for op without sending it.
+func (c *Client) BuildRequest(ctx context.Context, op Operation, cfg RequestConfig) (*http.Request, error) {
 	reqURL, err := buildURL(c.BaseURL, op.PathTemplate, cfg.PathParams, cfg.QueryParams)
 	if err != nil {
-		return 0, nil, err
+		return nil, err
 	}
 
 	req, err := http.NewRequestWithContext(ctx, op.Method, reqURL, cfg.Body)
 	if err != nil {
-		return 0, nil, err
+		return nil, err
 	}
 
-	accept := cmp.Or(cfg.Accept, op.Accept)
-	if accept != "" {
-		req.Header.Set("Accept", accept)
-	}
+	req.Header.Set("Accept", cmp.Or(cfg.Accept, op.Accept, "application/json"))
 
 	if cfg.Body != nil {
 		ct := cmp.Or(cfg.ContentType, op.ContentType, "application/json")
 		req.Header.Set("Content-Type", ct)
 	}
 
+	return req, nil
+}
+
+// Execute builds and sends the HTTP request for op and returns the status code and response body.
+func (c *Client) Execute(ctx context.Context, op Operation, cfg RequestConfig) (int, []byte, error) {
+	req, err := c.BuildRequest(ctx, op, cfg)
+	if err != nil {
+		return 0, nil, err
+	}
+
 	if c.Verbose && c.ErrOut != nil {
 		fmt.Fprintf(c.ErrOut, "> %s %s\n", req.Method, req.URL.String())
-		if accept != "" {
+		if accept := req.Header.Get("Accept"); accept != "" {
 			fmt.Fprintf(c.ErrOut, "> Accept: %s\n", accept)
 		}
 		if ct := req.Header.Get("Content-Type"); ct != "" {

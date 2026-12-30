@@ -88,13 +88,38 @@ func (a *appContext) effectiveConfig() (config.Config, error) {
 	return cfg, nil
 }
 
-func (a *appContext) newAPIClient(cmd *cobra.Command) (*api.Client, error) {
+func (a *appContext) apiBaseURL(server string) string {
+	if a.deps.BaseURLFunc != nil {
+		return a.deps.BaseURLFunc(server)
+	}
+	return "https://" + server + "/API"
+}
+
+func (a *appContext) requireServer() (config.Config, error) {
 	cfg, err := a.effectiveConfig()
 	if err != nil {
-		return nil, err
+		return config.Config{}, err
 	}
 	if cfg.Server == "" {
-		return nil, errors.New("server not configured — run 'ws1 config --server <hostname>' first")
+		return config.Config{}, errors.New("server not configured — run 'ws1 config --server <hostname>' first")
+	}
+	return cfg, nil
+}
+
+func (a *appContext) dryRunClient() (*api.Client, config.Config, error) {
+	cfg, err := a.requireServer()
+	if err != nil {
+		return nil, config.Config{}, err
+	}
+	return &api.Client{
+		BaseURL: a.apiBaseURL(cfg.Server),
+	}, cfg, nil
+}
+
+func (a *appContext) newAPIClient(cmd *cobra.Command) (*api.Client, error) {
+	cfg, err := a.requireServer()
+	if err != nil {
+		return nil, err
 	}
 	if cfg.Token == "" {
 		return nil, errors.New("not authenticated — run 'ws1 login'")
@@ -140,15 +165,8 @@ func (a *appContext) newAPIClient(cmd *cobra.Command) (*api.Client, error) {
 		},
 	}
 
-	baseURLFn := a.deps.BaseURLFunc
-	if baseURLFn == nil {
-		baseURLFn = func(server string) string {
-			return "https://" + server + "/API"
-		}
-	}
-
 	return &api.Client{
-		BaseURL:    baseURLFn(cfg.Server),
+		BaseURL:    a.apiBaseURL(cfg.Server),
 		HTTPClient: httpClient,
 		Verbose:    a.flags.verbose,
 		ErrOut:     cmd.ErrOrStderr(),
@@ -168,7 +186,7 @@ func NewRootCmd(deps Dependencies) *cobra.Command {
 	root.PersistentFlags().StringVar(&app.flags.server, "server", "", "Server hostname override [WS1_SERVER]")
 	root.PersistentFlags().StringVar(&app.flags.token, "token", "", "Bearer token override [WS1_TOKEN]")
 	root.PersistentFlags().StringVar(&app.flags.tenant, "tenant", "", "aw-tenant-code override [WS1_TENANT]")
-	root.PersistentFlags().BoolVar(&app.flags.raw, "raw", false, "Print raw response body without JSON pretty-printing")
+	root.PersistentFlags().BoolVar(&app.flags.raw, "raw", false, "Print raw body without JSON pretty-printing")
 	root.PersistentFlags().BoolVarP(&app.flags.verbose, "verbose", "v", false, "Log HTTP request and response metadata to stderr")
 	root.PersistentFlags().DurationVar(&app.flags.timeout, "timeout", 30*time.Second, "HTTP request timeout")
 

@@ -141,6 +141,115 @@ func TestClient_Execute(t *testing.T) {
 	}
 }
 
+func TestClient_BuildRequest(t *testing.T) {
+	tests := []struct {
+		name            string
+		op              Operation
+		cfg             RequestConfig
+		wantMethod      string
+		wantURL         string
+		wantAccept      string
+		wantContentType string
+		wantErr         bool
+	}{
+		{
+			name: "success",
+			op: Operation{
+				Method:       http.MethodPut,
+				PathTemplate: "/mdm/profiles/{profileUuid}",
+				Accept:       "application/json;version=3",
+				ContentType:  "application/json",
+				HasBody:      true,
+			},
+			cfg: RequestConfig{
+				PathParams:  map[string]string{"profileUuid": "abc-123"},
+				QueryParams: map[string]string{"force": "true"},
+				Body:        strings.NewReader(`{"Name":"WiFi"}`),
+			},
+			wantMethod:      http.MethodPut,
+			wantURL:         "https://as1831.awmdm.com/API/mdm/profiles/abc-123?force=true",
+			wantAccept:      "application/json;version=3",
+			wantContentType: "application/json",
+		},
+		{
+			name: "default_headers_when_body_present",
+			op: Operation{
+				Method:       http.MethodPost,
+				PathTemplate: "/mdm/profiles",
+			},
+			cfg: RequestConfig{
+				Body: strings.NewReader(`{}`),
+			},
+			wantMethod:      http.MethodPost,
+			wantURL:         "https://as1831.awmdm.com/API/mdm/profiles",
+			wantAccept:      "application/json",
+			wantContentType: "application/json",
+		},
+		{
+			name: "nil_body_omits_content_type",
+			op: Operation{
+				Method:       http.MethodGet,
+				PathTemplate: "/mdm/profiles",
+			},
+			wantMethod: http.MethodGet,
+			wantURL:    "https://as1831.awmdm.com/API/mdm/profiles",
+			wantAccept: "application/json",
+		},
+		{
+			name: "header_overrides_applied",
+			op: Operation{
+				Method:       http.MethodPost,
+				PathTemplate: "/system/scim/v2/Users",
+				Accept:       "application/json;version=2",
+				ContentType:  "application/json",
+				HasBody:      true,
+			},
+			cfg: RequestConfig{
+				Body:        strings.NewReader(`{}`),
+				Accept:      "application/scim+json;version=2",
+				ContentType: "application/scim+json",
+			},
+			wantMethod:      http.MethodPost,
+			wantURL:         "https://as1831.awmdm.com/API/system/scim/v2/Users",
+			wantAccept:      "application/scim+json;version=2",
+			wantContentType: "application/scim+json",
+		},
+		{
+			name: "unresolved_path_param_error",
+			op: Operation{
+				Method:       http.MethodGet,
+				PathTemplate: "/mdm/profiles/{profileUuid}",
+			},
+			wantErr: true,
+		},
+	}
+
+	client := &Client{BaseURL: "https://as1831.awmdm.com/API"}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			req, err := client.BuildRequest(context.Background(), tc.op, tc.cfg)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("BuildRequest() error = %v, wantErr %v", err, tc.wantErr)
+			}
+			if tc.wantErr {
+				return
+			}
+			if req.Method != tc.wantMethod {
+				t.Errorf("Method = %q, want %q", req.Method, tc.wantMethod)
+			}
+			if req.URL.String() != tc.wantURL {
+				t.Errorf("URL = %q, want %q", req.URL.String(), tc.wantURL)
+			}
+			if got := req.Header.Get("Accept"); got != tc.wantAccept {
+				t.Errorf("Accept = %q, want %q", got, tc.wantAccept)
+			}
+			if got := req.Header.Get("Content-Type"); got != tc.wantContentType {
+				t.Errorf("Content-Type = %q, want %q", got, tc.wantContentType)
+			}
+		})
+	}
+}
+
 func TestResolveBody(t *testing.T) {
 	tmpFile := filepath.Join(t.TempDir(), "payload.json")
 	if err := os.WriteFile(tmpFile, []byte(`{"from":"file"}`), 0o600); err != nil {

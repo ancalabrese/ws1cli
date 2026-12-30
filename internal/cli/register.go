@@ -1,12 +1,15 @@
 package cli
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/ancalabrese/ws1cli/internal/api"
+	"github.com/ancalabrese/ws1cli/internal/config"
 	"github.com/ancalabrese/ws1cli/internal/output"
 	"github.com/spf13/cobra"
 )
@@ -83,13 +86,23 @@ func newOperationCmd(app *appContext, op api.Operation) *cobra.Command {
 		bodySpec            string
 		acceptOverride      string
 		contentTypeOverride string
+		dryRun              bool
 	)
 
 	cmd := &cobra.Command{
 		Use:   op.Use,
 		Short: op.Short,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := app.newAPIClient(cmd)
+			var (
+				client *api.Client
+				cfg    config.Config
+				err    error
+			)
+			if dryRun {
+				client, cfg, err = app.dryRunClient()
+			} else {
+				client, err = app.newAPIClient(cmd)
+			}
 			if err != nil {
 				return err
 			}
@@ -124,13 +137,37 @@ func newOperationCmd(app *appContext, op api.Operation) *cobra.Command {
 				return err
 			}
 
-			status, respBody, err := client.Execute(cmd.Context(), op, api.RequestConfig{
+			reqCfg := api.RequestConfig{
 				PathParams:  pathParams,
 				QueryParams: queryParams,
 				Body:        bodyReader,
 				Accept:      acceptOverride,
 				ContentType: contentTypeOverride,
-			})
+			}
+
+			if dryRun {
+				var bodyBytes []byte
+				if reqCfg.Body != nil {
+					bodyBytes, err = io.ReadAll(reqCfg.Body)
+					if err != nil {
+						return fmt.Errorf("reading request body: %w", err)
+					}
+					reqCfg.Body = bytes.NewReader(bodyBytes)
+				}
+				req, err := client.BuildRequest(cmd.Context(), op, reqCfg)
+				if err != nil {
+					return err
+				}
+				if cfg.Token != "" {
+					req.Header.Set("Authorization", "Bearer <redacted>")
+				}
+				if cfg.Tenant != "" {
+					req.Header.Set("aw-tenant-code", cfg.Tenant)
+				}
+				return output.PrintDryRun(cmd.OutOrStdout(), req, bodyBytes, app.flags.raw)
+			}
+
+			status, respBody, err := client.Execute(cmd.Context(), op, reqCfg)
 			if err != nil {
 				return err
 			}
@@ -178,6 +215,7 @@ func newOperationCmd(app *appContext, op api.Operation) *cobra.Command {
 		cmd.Flags().StringVar(&contentTypeOverride, "content-type", "", "Override request Content-Type header (default: "+op.ContentType+")")
 	}
 	cmd.Flags().StringVar(&acceptOverride, "accept", "", "Override Accept header (default: "+op.Accept+")")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Print the resolved API request without sending it")
 
 	return cmd
 }
