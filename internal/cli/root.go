@@ -1,57 +1,53 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
-	"sync"
 	"time"
 
-	"github.com/ancalabrese/ws1cli/ws1"
+	"github.com/ancalabrese/ws1cli/internal/api"
+	"github.com/ancalabrese/ws1cli/internal/auth"
+	"github.com/ancalabrese/ws1cli/internal/config"
 	"github.com/spf13/cobra"
 )
 
-var (
-	server string
-	token  string
-	tenant string
-)
-
-var RootCmd = &cobra.Command{
-	Use:          "ws1",
-	Short:        "Command-line interface for Workspace ONE UEM.",
-	SilenceUsage: true,
+// Dependencies holds injectable collaborators for constructing the root CLI command.
+type Dependencies struct {
+	Store             config.Store
+	Operations        []api.Operation
+	BaseTransport     http.RoundTripper
+	TokenClient       *http.Client
+	Now               func() time.Time
+	TokenEndpointFunc func(region string) string
+	BaseURLFunc       func(server string) string
 }
 
-func Execute() {
-	if err := RootCmd.Execute(); err != nil {
-		os.Exit(1)
-	}
+type globalFlags struct {
+	server  string
+	token   string
+	tenant  string
+	raw     bool
+	verbose bool
+	timeout time.Duration
 }
 
-func init() {
-	RootCmd.PersistentFlags().StringVar(&server, "server", os.Getenv("WS1_SERVER"), "Server hostname override [WS1_SERVER]")
-	RootCmd.PersistentFlags().StringVar(&token, "token", os.Getenv("WS1_TOKEN"), "Bearer token override [WS1_TOKEN]")
-	RootCmd.PersistentFlags().StringVar(&tenant, "tenant", os.Getenv("WS1_TENANT"), "aw-tenant-code override [WS1_TENANT]")
+type appContext struct {
+	deps  Dependencies
+	flags globalFlags
 }
 
-// effectiveConfig merges the saved config file with any CLI flag overrides.
-// It is the single source of truth for resolved configuration.
-func effectiveConfig() config {
-	cfg, _ := loadConfig()
-	if server != "" {
-		cfg.Server = server
+func (a *appContext) effectiveConfig() config.Config {
+	cfg, _ := a.deps.Store.Load()
+	if a.flags.server != "" {
+		cfg.Server = a.flags.server
 	}
-	if tenant != "" {
-		cfg.Tenant = tenant
+	if a.flags.tenant != "" {
+		cfg.Tenant = a.flags.tenant
 	}
-	if token != "" {
-		// Explicit token override: use it as-is and disable auto-refresh,
-		// since we don't know its expiry and didn't issue it ourselves.
-		cfg.Token = token
+	if a.flags.token != "" {
+		cfg.Token = a.flags.token
 		cfg.ExpiresAt = 0
 		cfg.ClientID = ""
 		cfg.ClientSecret = ""
@@ -60,83 +56,109 @@ func effectiveConfig() config {
 	return cfg
 }
 
-type authTransport struct {
-	mu            sync.Mutex
-	token         string
-	tenant        string
-	clientID      string
-	clientSecret  string
-	tokenEndpoint string
-	expiresAt     int64 // unix timestamp; 0 means no expiry tracking
-	base          http.RoundTripper
-}
-
-func (t *authTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	t.mu.Lock()
-	if t.clientID != "" && t.clientSecret != "" && t.expiresAt > 0 &&
-		time.Now().Unix() >= t.expiresAt-60 {
-		if resp, err := fetchOAuthToken(t.tokenEndpoint, t.clientID, t.clientSecret); err == nil {
-			t.token = resp.AccessToken
-			t.expiresAt = time.Now().Unix() + int64(resp.ExpiresIn)
-			if cfg, err := loadConfig(); err == nil {
-				cfg.Token = t.token
-				cfg.ExpiresAt = t.expiresAt
-				_ = saveConfig(cfg)
-			}
-		}
-	}
-	tok := t.token
-	ten := t.tenant
-	t.mu.Unlock()
-
-	r = r.Clone(r.Context())
-	if tok != "" {
-		r.Header.Set("Authorization", "Bearer "+tok)
-	}
-	if ten != "" {
-		r.Header.Set("aw-tenant-code", ten)
-	}
-	r.Header.Set("Accept", "application/json")
-	return t.base.RoundTrip(r)
-}
-
-func NewClient() (*ws1.ClientWithResponses, error) {
-	cfg := effectiveConfig()
-
+func (a *appContext) newAPIClient(cmd *cobra.Command) (*api.Client, error) {
+	cfg := a.effectiveConfig()
 	if cfg.Server == "" {
-		return nil, errors.New("server not configured — run 'ws1 config' first")
+		return nil, errors.New("server not configured — run 'ws1 config --server <hostname>' first")
 	}
 	if cfg.Token == "" {
 		return nil, errors.New("not authenticated — run 'ws1 login'")
 	}
 
-	base := &http.Client{
-		Transport: &authTransport{
-			token:         cfg.Token,
-			tenant:        cfg.Tenant,
-			clientID:      cfg.ClientID,
-			clientSecret:  cfg.ClientSecret,
-			tokenEndpoint: cfg.TokenEndpoint,
-			expiresAt:     cfg.ExpiresAt,
-			base:          http.DefaultTransport,
+	timeout := a.flags.timeout
+	if timeout <= 0 {
+		timeout = 30 * time.Second
+	}
+
+	tokenClient := a.deps.TokenClient
+	if tokenClient == nil {
+		tokenClient = &http.Client{
+			Timeout:   timeout,
+			Transport: a.deps.BaseTransport,
+		}
+	}
+
+	transport := auth.NewTransport(auth.TransportOptions{
+		Token:         cfg.Token,
+		Tenant:        cfg.Tenant,
+		ClientID:      cfg.ClientID,
+		ClientSecret:  cfg.ClientSecret,
+		TokenEndpoint: cfg.TokenEndpoint,
+		ExpiresAt:     cfg.ExpiresAt,
+		Base:          a.deps.BaseTransport,
+		TokenClient:   tokenClient,
+		Now:           a.deps.Now,
+		OnRefresh: func(token string, expiresAt int64) {
+			if saved, err := a.deps.Store.Load(); err == nil {
+				saved.Token = token
+				saved.ExpiresAt = expiresAt
+				_ = a.deps.Store.Save(saved)
+			}
 		},
+	})
+
+	httpClient := &http.Client{
+		Timeout:   timeout,
+		Transport: transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
-	return ws1.NewClientWithResponses("https://"+cfg.Server+"/API", ws1.WithHTTPClient(base))
+
+	baseURLFn := a.deps.BaseURLFunc
+	if baseURLFn == nil {
+		baseURLFn = func(server string) string {
+			return "https://" + server + "/API"
+		}
+	}
+
+	return &api.Client{
+		BaseURL:    baseURLFn(cfg.Server),
+		HTTPClient: httpClient,
+		Verbose:    a.flags.verbose,
+		ErrOut:     cmd.ErrOrStderr(),
+	}, nil
 }
 
-func PrintJSON(statusCode int, body []byte) error {
-	if statusCode != 0 && (statusCode < 200 || statusCode >= 300) {
-		return fmt.Errorf("HTTP %d: %s", statusCode, strings.TrimSpace(string(body)))
+// NewRootCmd builds a fully isolated Cobra command tree using deps.
+func NewRootCmd(deps Dependencies) *cobra.Command {
+	app := &appContext{deps: deps}
+
+	root := &cobra.Command{
+		Use:          "ws1",
+		Short:        "Command-line interface for Workspace ONE UEM.",
+		SilenceUsage: true,
 	}
-	var v any
-	if err := json.Unmarshal(body, &v); err != nil {
-		_, _ = os.Stdout.Write(body)
-		return nil
+
+	root.PersistentFlags().StringVar(&app.flags.server, "server", os.Getenv("WS1_SERVER"), "Server hostname override [WS1_SERVER]")
+	root.PersistentFlags().StringVar(&app.flags.token, "token", os.Getenv("WS1_TOKEN"), "Bearer token override [WS1_TOKEN]")
+	root.PersistentFlags().StringVar(&app.flags.tenant, "tenant", os.Getenv("WS1_TENANT"), "aw-tenant-code override [WS1_TENANT]")
+	root.PersistentFlags().BoolVar(&app.flags.raw, "raw", false, "Print raw response body without JSON pretty-printing")
+	root.PersistentFlags().BoolVarP(&app.flags.verbose, "verbose", "v", false, "Log HTTP request and response metadata to stderr")
+	root.PersistentFlags().DurationVar(&app.flags.timeout, "timeout", 30*time.Second, "HTTP request timeout")
+
+	root.AddCommand(
+		newConfigCmd(deps.Store),
+		newLoginCmd(app),
+		newLogoutCmd(deps.Store),
+	)
+	registerOperations(root, app, deps.Operations)
+
+	return root
+}
+
+// Execute runs the CLI with default filesystem storage and the supplied operations.
+func Execute(ops []api.Operation) {
+	store, err := config.DefaultFileStore()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
 	}
-	enc := json.NewEncoder(os.Stdout)
-	enc.SetIndent("", "  ")
-	return enc.Encode(v)
+	root := NewRootCmd(Dependencies{
+		Store:      store,
+		Operations: ops,
+	})
+	if err := root.Execute(); err != nil {
+		os.Exit(1)
+	}
 }
