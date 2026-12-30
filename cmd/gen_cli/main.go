@@ -1,620 +1,717 @@
-// Code generator: reads spec.json and emits Cobra CLI files under cmd/.
-// Run from the project root: go run ./gen_cli
+// Code generator: reads specs/manifest.json and emits compact api.Operation
+// descriptors under internal/cli/gen/.
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"flag"
 	"fmt"
+	"go/format"
 	"maps"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 )
+
+// Manifest lists the API specification files to compile into CLI operations.
+type Manifest struct {
+	// Product identifies the Workspace ONE product family (e.g. "uem").
+	Product string `json:"product"`
+	// Release identifies the target product release (e.g. "2607").
+	Release string `json:"release"`
+	// Specs lists the specification files to process.
+	Specs []SpecEntry `json:"specs"`
+}
+
+// SpecEntry points to one OpenAPI 3.0 or Swagger 2.0 JSON specification.
+type SpecEntry struct {
+	// Group is the top-level CLI command group (e.g. "mdm", "mam").
+	Group string `json:"group"`
+	// Version is the API media-type version (e.g. "1", "2", "3").
+	Version string `json:"version"`
+	// File is the spec path relative to the manifest directory.
+	File string `json:"file"`
+}
+
+type paramSpec struct {
+	name        string
+	flag        string
+	location    string // "InPath" or "InQuery"
+	paramType   string // "TypeString", "TypeInt", "TypeFloat", "TypeBool"
+	required    bool
+	description string
+}
+
+type opSpec struct {
+	group        string
+	subgroup     string
+	use          string
+	short        string
+	method       string
+	pathTemplate string
+	accept       string
+	contentType  string
+	hasBody      bool
+	apiVersion   string
+	params       []paramSpec
+}
 
 var (
-	reField     = regexp.MustCompile(`[-_.]`)
-	reSeg       = regexp.MustCompile(`[-_]`)
-	reWS        = regexp.MustCompile(`[\r\n\t]+`)
-	reNewPrefix = regexp.MustCompile(`(?i)^new\s*-\s*`)
-	reFlagChar  = regexp.MustCompile(`[^a-z0-9-]`)
-	reSubtag    = regexp.MustCompile(`[^a-z0-9]+`)
+	reTrailingVer = regexp.MustCompile(`(?i)v\d+$`)
+	reWS          = regexp.MustCompile(`[\r\n\t]+`)
+	reNewPrefix   = regexp.MustCompile(`(?i)^new\s*-\s*`)
+	reFlagChar    = regexp.MustCompile(`[^a-z0-9-]`)
+	reMultiDash   = regexp.MustCompile(`-+`)
+	reMediaSpace  = regexp.MustCompile(`\s+`)
 )
 
-func capitalize(s string) string {
-	// capitalize a string.
-	if s == "" {
-		return s
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
-}
-
-// camelCase transforms a string unto camel case format.
-// e.g. test-test -> TestTest
-func camelCase(name string) string {
-	var b strings.Builder
-	for _, p := range reField.Split(name, -1) {
-		if p != "" {
-			b.WriteString(capitalize(p))
-		}
-	}
-	return b.String()
-}
-
-// segmentToCamelCase converts a path segment (dash/underscore separated) to TitleCase.
-func segmentToCamelCase(seg string) string {
-	seg = strings.TrimLeft(seg, ".")
-	var b strings.Builder
-	for _, p := range reSeg.Split(seg, -1) {
-		if p != "" {
-			b.WriteString(capitalize(p))
-		}
-	}
-	return b.String()
-}
-
-// deriveClientMethod reconstructs the oapi-codegen method name for a path+method pair.
-func deriveClientMethod(httpMethod, path string) string {
-	var name strings.Builder
-	name.WriteString(capitalize(strings.ToLower(httpMethod)))
-
-	for seg := range strings.SplitSeq(strings.Trim(path, "/"), "/") {
-		if strings.HasPrefix(seg, "{") && strings.HasSuffix(seg, "}") {
-			for _, p := range reSeg.Split(seg[1:len(seg)-1], -1) {
-				if p != "" {
-					name.WriteString(capitalize(p))
-				}
-			}
-		} else if seg != "" {
-			name.WriteString(segmentToCamelCase(seg))
-		}
-	}
-	return name.String()
-}
-
-// cmdUse builds the Cobra Use string, stripping the group prefix and normalising underscores.
-func cmdUse(httpMethod, path, group string) string {
-	segs := strings.Split(strings.Trim(path, "/"), "/")
-	start := 0
-	if len(segs) > 0 && strings.EqualFold(segs[0], group) {
-		start = 1
-	}
-	parts := []string{strings.ToLower(httpMethod)}
-	for _, seg := range segs[start:] {
-		clean := strings.ToLower(strings.TrimLeft(seg, "."))
-		clean = strings.ReplaceAll(clean, "_", "-") // normalise underscores → hyphens
-		if strings.HasPrefix(clean, "{") && strings.HasSuffix(clean, "}") {
-			parts = append(parts, clean[1:len(clean)-1])
-		} else if clean != "" {
-			parts = append(parts, clean)
-		}
-	}
-	return strings.Join(parts, "-")
-}
-
-// useToGoVar converts a Use string to a camelCase Go variable prefix.
-func useToGoVar(use string) string {
-	parts := strings.Split(use, "-")
-	if len(parts) == 0 {
-		return use
-	}
-	var b strings.Builder
-	b.WriteString(parts[0])
-	for _, p := range parts[1:] {
-		if p != "" {
-			b.WriteString(capitalize(p))
-		}
-	}
-	return b.String()
-}
-
-func specGoType(schema map[string]any) string {
-	if schema == nil {
-		return "string"
-	}
-	switch t, _ := schema["type"].(string); t {
-	case "integer":
-		return "int"
-	case "number":
-		return "float64"
-	case "boolean":
-		return "bool"
-	}
-	return "string"
-}
-
-func cobraFlagFn(gt string) string {
-	switch gt {
-	case "int":
-		return "Int"
-	case "float64":
-		return "Float64"
-	case "bool":
-		return "Bool"
-	}
-	return "String"
-}
-
-func zeroVal(gt string) string {
-	switch gt {
-	case "int", "float64":
-		return "0"
-	case "bool":
-		return "false"
-	}
-	return `""`
-}
-
-func safeStr(s string) string {
-	s = reWS.ReplaceAllString(s, " ")
-	s = strings.TrimSpace(s)
-	s = reNewPrefix.ReplaceAllString(s, "") // strip "New - " / "New- " etc.
-	runes := []rune(s)
-	if len(runes) > 100 {
-		s = string(runes[:100])
-	}
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `"`, `\"`)
-	return s
-}
-
-func safeFlagName(name string) string {
-	return strings.Trim(reFlagChar.ReplaceAllString(strings.ToLower(name), "-"), "-")
-}
-
-type Param struct {
-	name        string
-	in          string
-	description string
-	localField  string // name in the flags struct (may have Path/Query suffix)
-	schema      map[string]any
-	apiField    string // name in the oapi-codegen Params struct
-}
-
-type Op struct {
-	use          string
-	vn           string
-	summary      string
-	clientMethod string
-	pathParams   []Param
-	queryParams  []Param
-	hasBody      bool
-	hasQP        bool
-	paramsType   string
-}
-
-type FileKey struct{ group, subtag string }
-
-func parseParam(m map[string]any) Param {
-	p := Param{}
-	p.name, _ = m["name"].(string)
-	p.in, _ = m["in"].(string)
-	p.description, _ = m["description"].(string)
-	if s, ok := m["schema"].(map[string]any); ok {
-		p.schema = s
-	}
-	return p
-}
-
-// resolveFields disambiguates flags-struct field names when a path param and a
-// query param would both map to the same PascalCase name.
-func resolveFields(pathPars, queryPars []Param) ([]Param, []Param) {
-	pathFields := map[string]bool{}
-	queryFields := map[string]bool{}
-	for _, p := range pathPars {
-		pathFields[camelCase(p.name)] = true
-	}
-	for _, p := range queryPars {
-		queryFields[camelCase(p.name)] = true
-	}
-
-	annotate := func(pars []Param, suffix string, other map[string]bool) []Param {
-		out := make([]Param, len(pars))
-		for i, p := range pars {
-			f := camelCase(p.name)
-			p2 := p
-			p2.apiField = f
-			if other[f] {
-				p2.localField = f + suffix
-			} else {
-				p2.localField = f
-			}
-			out[i] = p2
-		}
-		return out
-	}
-
-	return annotate(pathPars, "Path", queryFields),
-		annotate(queryPars, "Query", pathFields)
-}
-
-func apiGroup(tags []string) string {
-	if len(tags) == 0 {
-		return "other"
-	}
-	t := strings.ToLower(tags[0])
-	for _, prefix := range []string{"mam", "mdm", "mcm", "mem", "system"} {
-		if strings.Contains(t, prefix) {
-			return prefix
-		}
-	}
-	return "other"
-}
-
-func fileSubtag(tags []string) string {
-	var subtag string
-	switch {
-	case len(tags) > 1:
-		subtag = tags[1]
-	case len(tags) > 0:
-		subtag = tags[0]
-	default:
-		subtag = "general"
-	}
-	return strings.Trim(reSubtag.ReplaceAllString(strings.ToLower(subtag), "_"), "_")
-}
-
-func generateLeafFile(group string, ops []Op) string {
-	var sb strings.Builder
-	l := func(s string) { sb.WriteString(s); sb.WriteByte('\n') }
-
-	l("// Code generated by gen_cli DO NOT EDIT.")
-	l("")
-	l("package gen")
-	l("")
-	l("import (")
-	l("\t\"io\"")
-	l("\t\"strings\"")
-	l("")
-	l("\t\"github.com/ancalabrese/ws1cli/internal/cli\"")
-	l("\t\"github.com/ancalabrese/ws1cli/ws1\"")
-	l("\t\"github.com/spf13/cobra\"")
-	l(")")
-	l("")
-	l("// Import guards: the generator always emits the same import block regardless of")
-	l("// which operations end up in this file. Not every file will use every package")
-	l("// (e.g. strings and io are only needed when an operation has a request body).")
-	l("// These blank assignments keep all imports alive without any runtime cost.")
-	l("var (")
-	l("\t_ = strings.NewReader")
-	l("\t_ = io.Discard")
-	l("\t_ = (*cobra.Command)(nil)")
-	l("\t_ = (*ws1.ClientWithResponses)(nil)")
-	l("\t_ = cli.RootCmd")
-	l(")")
-	l("")
-
-	for _, op := range ops {
-		pp, qp := resolveFields(op.pathParams, op.queryParams)
-		hasFlags := len(pp) > 0 || len(qp) > 0 || op.hasBody
-
-		if hasFlags {
-			l(fmt.Sprintf("var %sFlags struct {", op.vn))
-			for _, p := range pp {
-				l(fmt.Sprintf("\t%s %s", p.localField, specGoType(p.schema)))
-			}
-			for _, p := range qp {
-				l(fmt.Sprintf("\t%s %s", p.localField, specGoType(p.schema)))
-			}
-			if op.hasBody {
-				l("\tBody string")
-			}
-			l("}")
-			l("")
-		}
-
-		l(fmt.Sprintf("var %sCmd = &cobra.Command{", op.vn))
-		l(fmt.Sprintf("\tUse:   \"%s\",", op.use))
-		l(fmt.Sprintf("\tShort: \"%s\",", op.summary))
-		l(fmt.Sprintf("\tRunE:  run%s,", capitalize(op.vn)))
-		l("}")
-		l("")
-
-		l("func init() {")
-		l(fmt.Sprintf("\t%sCmd.AddCommand(%sCmd)", group, op.vn))
-		for _, p := range pp {
-			flag := safeFlagName(p.name)
-			gt := specGoType(p.schema)
-			desc := safeStr(p.description)
-			if desc == "" {
-				desc = p.name
-			}
-			l(fmt.Sprintf("\t%sCmd.Flags().%sVar(&%sFlags.%s, \"%s\", %s, \"%s (required)\")",
-				op.vn, cobraFlagFn(gt), op.vn, p.localField, flag, zeroVal(gt), desc))
-			l(fmt.Sprintf("\t_ = %sCmd.MarkFlagRequired(\"%s\")", op.vn, flag))
-		}
-		for _, p := range qp {
-			flag := safeFlagName(p.name)
-			gt := specGoType(p.schema)
-			desc := safeStr(p.description)
-			if desc == "" {
-				desc = p.name
-			}
-			l(fmt.Sprintf("\t%sCmd.Flags().%sVar(&%sFlags.%s, \"%s\", %s, \"%s\")",
-				op.vn, cobraFlagFn(gt), op.vn, p.localField, flag, zeroVal(gt), desc))
-		}
-		if op.hasBody {
-			l(fmt.Sprintf("\t%sCmd.Flags().StringVar(&%sFlags.Body, \"body\", \"\", \"JSON request body\")", op.vn, op.vn))
-		}
-		l("}")
-		l("")
-
-		l(fmt.Sprintf("func run%s(cmd *cobra.Command, args []string) error {", capitalize(op.vn)))
-		l("\tclient, err := cli.NewClient()")
-		l("\tif err != nil {")
-		l("\t\treturn err")
-		l("\t}")
-
-		if op.hasQP {
-			l(fmt.Sprintf("\tparams := &ws1.%s{}", op.paramsType))
-			for _, p := range qp {
-				gt := specGoType(p.schema)
-				if gt == "string" {
-					l(fmt.Sprintf("\tif v := %sFlags.%s; v != \"\" {", op.vn, p.localField))
-					l(fmt.Sprintf("\t\tparams.%s = &v", p.apiField))
-					l("\t}")
-				} else {
-					l("\t{")
-					l(fmt.Sprintf("\t\tv := %sFlags.%s", op.vn, p.localField))
-					l(fmt.Sprintf("\t\tparams.%s = &v", p.apiField))
-					l("\t}")
-				}
-			}
-		}
-
-		callArgs := []string{"cmd.Context()"}
-		for _, p := range pp {
-			callArgs = append(callArgs, fmt.Sprintf("%sFlags.%s", op.vn, p.localField))
-		}
-		if op.hasQP {
-			callArgs = append(callArgs, "params")
-		}
-		var methodCall string
-		if op.hasBody {
-			callArgs = append(callArgs, "\"application/json\"")
-			callArgs = append(callArgs, fmt.Sprintf("strings.NewReader(%sFlags.Body)", op.vn))
-			methodCall = op.clientMethod + "WithBody"
-		} else {
-			methodCall = op.clientMethod
-		}
-
-		l(fmt.Sprintf("\thttpResp, err := client.%s(%s)", methodCall, strings.Join(callArgs, ", ")))
-		l("\tif err != nil {")
-		l("\t\treturn err")
-		l("\t}")
-		l("\tdefer httpResp.Body.Close()")
-		l("\tbody, err := io.ReadAll(httpResp.Body)")
-		l("\tif err != nil {")
-		l("\t\treturn err")
-		l("\t}")
-		l("\treturn cli.PrintJSON(httpResp.StatusCode, body)")
-		l("}")
-		l("")
-	}
-
-	return sb.String()
-}
-
-func generateGroupFile(group string) string {
-	var sb strings.Builder
-	l := func(s string) { sb.WriteString(s); sb.WriteByte('\n') }
-
-	l("// Code generated by gen_cli DO NOT EDIT.")
-	l("")
-	l("package gen")
-	l("")
-	l("import (")
-	l("\t\"github.com/spf13/cobra\"")
-	l("")
-	l("\t\"github.com/ancalabrese/ws1cli/internal/cli\"")
-	l(")")
-	l("")
-	l(fmt.Sprintf("var %sCmd = &cobra.Command{", group))
-	l(fmt.Sprintf("\tUse:   \"%s\",", group))
-	l(fmt.Sprintf("\tShort: \"Workspace ONE UEM %s API\",", strings.ToUpper(group)))
-	l("}")
-	l("")
-	l("func init() {")
-	l(fmt.Sprintf("\tcli.RootCmd.AddCommand(%sCmd)", group))
-	l("}")
-
-	return sb.String()
+var reservedFlags = map[string]bool{
+	"body":         true,
+	"accept":       true,
+	"content-type": true,
+	"server":       true,
+	"token":        true,
+	"tenant":       true,
+	"raw":          true,
+	"verbose":      true,
+	"timeout":      true,
+	"help":         true,
 }
 
 func main() {
-	data, err := os.ReadFile("spec.json")
+	manifestPath := flag.String("manifest", "specs/manifest.json", "Path to specs manifest JSON")
+	outDir := flag.String("out", "internal/cli/gen", "Output directory for generated Go files")
+	flag.Parse()
+
+	if err := generate(*manifestPath, *outDir); err != nil {
+		fmt.Fprintf(os.Stderr, "gen_cli: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func generate(manifestPath, outDir string) error {
+	raw, err := os.ReadFile(manifestPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "error reading spec.json: %v\n", err)
-		os.Exit(1)
+		return fmt.Errorf("reading manifest %s: %w", manifestPath, err)
+	}
+	var manifest Manifest
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		return fmt.Errorf("parsing manifest %s: %w", manifestPath, err)
 	}
 
-	var spec map[string]any
-	if err := json.Unmarshal(data, &spec); err != nil {
-		fmt.Fprintf(os.Stderr, "error parsing spec.json: %v\n", err)
-		os.Exit(1)
+	manifestDir := filepath.Dir(manifestPath)
+	var allOps []opSpec
+
+	for _, entry := range manifest.Specs {
+		specPath := filepath.Join(manifestDir, entry.File)
+		ops, err := parseSpecFile(specPath, entry)
+		if err != nil {
+			return fmt.Errorf("parsing %s: %w", specPath, err)
+		}
+		allOps = append(allOps, ops...)
 	}
 
-	paths, _ := spec["paths"].(map[string]any)
+	allOps = resolveUseCollisions(allOps)
 
-	fileOps := make(map[FileKey][]Op)
-	seenVars := make(map[string]bool)
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		return fmt.Errorf("creating %s: %w", outDir, err)
+	}
 
-	// Sort paths for deterministic output.
+	byGroup := make(map[string][]opSpec)
+	for _, op := range allOps {
+		byGroup[op.group] = append(byGroup[op.group], op)
+	}
+
+	groups := make([]string, 0, len(byGroup))
+	for g := range byGroup {
+		groups = append(groups, g)
+	}
+	sort.Strings(groups)
+
+	product := manifest.Product
+	if product == "" {
+		product = "uem"
+	}
+
+	// Render and format all files in memory before touching outDir so a mid-run
+	// formatting error cannot leave a partially deleted package behind.
+	type renderedFile struct {
+		path  string
+		bytes []byte
+		label string
+	}
+	rendered := make([]renderedFile, 0, len(groups)+1)
+
+	for _, g := range groups {
+		ops := byGroup[g]
+		sort.Slice(ops, func(i, j int) bool {
+			if ops[i].subgroup != ops[j].subgroup {
+				return ops[i].subgroup < ops[j].subgroup
+			}
+			return ops[i].use < ops[j].use
+		})
+
+		src, err := renderGroupFile(product, g, ops)
+		if err != nil {
+			return fmt.Errorf("formatting %s_%s.go: %w", product, g, err)
+		}
+		fname := filepath.Join(outDir, fmt.Sprintf("%s_%s.go", product, g))
+		rendered = append(rendered, renderedFile{
+			path:  fname,
+			bytes: src,
+			label: fmt.Sprintf("%s (%d ops)", fname, len(ops)),
+		})
+	}
+
+	regSrc, err := renderRegistryFile(product, groups)
+	if err != nil {
+		return fmt.Errorf("formatting registry.go: %w", err)
+	}
+	regPath := filepath.Join(outDir, "registry.go")
+	rendered = append(rendered, renderedFile{
+		path:  regPath,
+		bytes: regSrc,
+		label: fmt.Sprintf("%s (%d groups, %d total ops)", regPath, len(groups), len(allOps)),
+	})
+
+	existing, err := filepath.Glob(filepath.Join(outDir, "*.go"))
+	if err != nil {
+		return err
+	}
+	for _, f := range existing {
+		if err := os.Remove(f); err != nil {
+			return fmt.Errorf("removing stale file %s: %w", f, err)
+		}
+	}
+
+	for _, rf := range rendered {
+		if err := os.WriteFile(rf.path, rf.bytes, 0o644); err != nil {
+			return fmt.Errorf("writing %s: %w", rf.path, err)
+		}
+		fmt.Printf("  %s\n", rf.label)
+	}
+	return nil
+}
+
+func parseSpecFile(specPath string, entry SpecEntry) ([]opSpec, error) {
+	data, err := os.ReadFile(specPath)
+	if err != nil {
+		return nil, err
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil, err
+	}
+
+	basePath := ""
+	if bp, ok := doc["basePath"].(string); ok {
+		basePath = normalizeBasePath(bp)
+	}
+
+	specVersion := entry.Version
+	if specVersion == "" {
+		if info, ok := doc["info"].(map[string]any); ok {
+			if v, ok := info["version"].(string); ok && v != "" {
+				specVersion = v
+			}
+		}
+	}
+
+	paths, _ := doc["paths"].(map[string]any)
 	pathKeys := make([]string, 0, len(paths))
 	for k := range paths {
 		pathKeys = append(pathKeys, k)
 	}
 	sort.Strings(pathKeys)
 
-	for _, path := range pathKeys {
-		pathItem, _ := paths[path].(map[string]any)
+	var ops []opSpec
+	httpMethods := []string{"get", "post", "put", "delete", "patch", "head", "options"}
 
-		// Collect path-level parameters.
-		pathLvlParams := map[string]Param{}
-		if pars, ok := pathItem["parameters"].([]any); ok {
-			for _, pi := range pars {
-				if pm, ok := pi.(map[string]any); ok {
-					p := parseParam(pm)
-					if p.name != "" {
-						pathLvlParams[p.name] = p
-					}
-				}
-			}
-		}
+	for _, rawPath := range pathKeys {
+		pathItem, _ := paths[rawPath].(map[string]any)
 
-		for _, method := range []string{"get", "post", "put", "delete", "patch", "head", "options"} {
+		pathLvlParams := extractParams(pathItem["parameters"])
+
+		for _, method := range httpMethods {
 			opRaw, ok := pathItem[method]
 			if !ok {
 				continue
 			}
-			op, _ := opRaw.(map[string]any)
-
-			var tags []string
-			if tagsRaw, ok := op["tags"].([]any); ok {
-				for _, t := range tagsRaw {
-					if s, ok := t.(string); ok {
-						tags = append(tags, s)
-					}
-				}
-			}
-			if len(tags) == 0 {
-				tags = []string{"other"}
+			opMap, ok := opRaw.(map[string]any)
+			if !ok {
+				continue
 			}
 
-			group := apiGroup(tags)
-			subtag := fileSubtag(tags)
+			tags := extractStringSlice(opMap["tags"])
+			subgroup := "general"
+			if len(tags) > 0 {
+				subgroup = tagToSubgroup(tags[0])
+			}
 
-			// Merge path-level + operation-level params (op-level wins).
-			merged := make(map[string]Param, len(pathLvlParams))
+			fullPath := joinAPIPath(basePath, rawPath)
+
+			merged := make(map[string]map[string]any, len(pathLvlParams))
 			maps.Copy(merged, pathLvlParams)
-			if pars, ok := op["parameters"].([]any); ok {
-				for _, pi := range pars {
-					if pm, ok := pi.(map[string]any); ok {
-						p := parseParam(pm)
-						if p.name != "" {
-							merged[p.name] = p
-						}
-					}
-				}
+			for k, v := range extractParams(opMap["parameters"]) {
+				merged[k] = v
 			}
 
-			// Deduplicate by (location, Go field name); sort names first for determinism.
-			mergedNames := make([]string, 0, len(merged))
+			hasBody := false
+			if _, ok := opMap["requestBody"]; ok {
+				hasBody = true
+			}
+
+			var pathParams, queryParams []paramSpec
+			paramKeys := make([]string, 0, len(merged))
 			for k := range merged {
-				mergedNames = append(mergedNames, k)
+				paramKeys = append(paramKeys, k)
 			}
-			sort.Strings(mergedNames)
+			sort.Strings(paramKeys)
 
-			type seenKey struct{ in, field string }
-			seen := map[seenKey]bool{}
-			var pathPars, queryPars []Param
-			for _, name := range mergedNames {
-				p := merged[name]
-				k := seenKey{p.in, camelCase(p.name)}
-				if seen[k] {
-					continue
-				}
-				seen[k] = true
-				switch p.in {
+			for _, k := range paramKeys {
+				pm := merged[k]
+				in, _ := pm["in"].(string)
+				switch in {
+				case "body":
+					hasBody = true
 				case "path":
-					pathPars = append(pathPars, p)
+					pathParams = append(pathParams, toParamSpec(pm, "InPath", true))
 				case "query":
-					queryPars = append(queryPars, p)
+					req, _ := pm["required"].(bool)
+					queryParams = append(queryParams, toParamSpec(pm, "InQuery", req))
 				}
 			}
 
-			// Path params must be in URL order (oapi-codegen positional args).
+			// Keep path parameters in URL order.
 			urlOrder := map[string]int{}
-			for i, seg := range strings.Split(strings.Trim(path, "/"), "/") {
+			for i, seg := range strings.Split(strings.Trim(fullPath, "/"), "/") {
 				if strings.HasPrefix(seg, "{") && strings.HasSuffix(seg, "}") {
 					urlOrder[seg[1:len(seg)-1]] = i
 				}
 			}
-			sort.Slice(pathPars, func(i, j int) bool {
-				return urlOrder[pathPars[i].name] < urlOrder[pathPars[j].name]
+			sort.Slice(pathParams, func(i, j int) bool {
+				return urlOrder[pathParams[i].name] < urlOrder[pathParams[j].name]
 			})
 
-			hasBody := false
-			if _, ok := op["requestBody"]; ok {
-				hasBody = true
-			}
+			params := deduplicateFlags(pathParams, queryParams)
 
-			summary := ""
-			if s, ok := op["summary"].(string); ok {
-				summary = safeStr(s)
-			}
+			accept := pickAccept(opMap, specVersion)
+			contentType := pickContentType(opMap)
+
+			summary := cleanShort(stringField(opMap, "summary"))
 			if summary == "" {
-				summary = method
+				summary = strings.ToUpper(method) + " " + fullPath
 			}
 
-			clientMethod := deriveClientMethod(method, path)
-			use := cmdUse(method, path, group)
-			vn := useToGoVar(use)
-
-			// Ensure unique var name.
-			origVn := vn
-			for counter := 1; seenVars[vn]; counter++ {
-				vn = fmt.Sprintf("%s%d", origVn, counter)
-			}
-			seenVars[vn] = true
-
-			key := FileKey{group, subtag}
-			fileOps[key] = append(fileOps[key], Op{
-				use:          use,
-				vn:           vn,
-				summary:      summary,
-				clientMethod: clientMethod,
-				pathParams:   pathPars,
-				queryParams:  queryPars,
+			ops = append(ops, opSpec{
+				group:        entry.Group,
+				subgroup:     subgroup,
+				use:          opUse(method, fullPath, entry.Group, subgroup),
+				short:        summary,
+				method:       strings.ToUpper(method),
+				pathTemplate: fullPath,
+				accept:       accept,
+				contentType:  contentType,
 				hasBody:      hasBody,
-				hasQP:        len(queryPars) > 0,
-				paramsType:   capitalize(clientMethod) + "Params",
+				apiVersion:   specVersion,
+				params:       params,
 			})
 		}
 	}
 
-	if err := os.MkdirAll("internal/cli/gen", 0o755); err != nil {
-		fmt.Fprintf(os.Stderr, "error creating internal/cli/gen/: %v\n", err)
-		os.Exit(1)
+	return ops, nil
+}
+
+func normalizeBasePath(bp string) string {
+	bp = strings.TrimSpace(bp)
+	if bp == "" || bp == "/" {
+		return ""
+	}
+	lower := strings.ToLower(bp)
+	if strings.HasPrefix(lower, "/api/") {
+		bp = bp[4:]
+	} else if lower == "/api" {
+		return ""
+	}
+	return "/" + strings.Trim(bp, "/")
+}
+
+func joinAPIPath(basePath, relPath string) string {
+	rel := "/" + strings.TrimLeft(relPath, "/")
+	if basePath == "" {
+		return rel
+	}
+	if strings.HasPrefix(strings.ToLower(rel), strings.ToLower(basePath)+"/") ||
+		strings.EqualFold(rel, basePath) {
+		return rel
+	}
+	return basePath + rel
+}
+
+func extractParams(raw any) map[string]map[string]any {
+	out := make(map[string]map[string]any)
+	list, ok := raw.([]any)
+	if !ok {
+		return out
+	}
+	for _, item := range list {
+		pm, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		name, _ := pm["name"].(string)
+		in, _ := pm["in"].(string)
+		if name != "" && in != "" {
+			out[in+":"+name] = pm
+		}
+	}
+	return out
+}
+
+func toParamSpec(pm map[string]any, location string, required bool) paramSpec {
+	name, _ := pm["name"].(string)
+	desc := cleanShort(stringField(pm, "description"))
+
+	rawType, _ := pm["type"].(string)
+	if rawType == "" {
+		if schema, ok := pm["schema"].(map[string]any); ok {
+			rawType, _ = schema["type"].(string)
+		}
 	}
 
-	groupsSeen := map[string]bool{}
-	keys := make([]FileKey, 0, len(fileOps))
-	for k := range fileOps {
-		keys = append(keys, k)
-		groupsSeen[k.group] = true
+	pt := "TypeString"
+	switch rawType {
+	case "integer":
+		pt = "TypeInt"
+	case "number":
+		pt = "TypeFloat"
+	case "boolean":
+		pt = "TypeBool"
 	}
-	sort.Slice(keys, func(i, j int) bool {
-		if keys[i].group != keys[j].group {
-			return keys[i].group < keys[j].group
+
+	return paramSpec{
+		name:        name,
+		flag:        safeFlagName(name),
+		location:    location,
+		paramType:   pt,
+		required:    required,
+		description: desc,
+	}
+}
+
+func deduplicateFlags(pathParams, queryParams []paramSpec) []paramSpec {
+	used := make(map[string]bool)
+	out := make([]paramSpec, 0, len(pathParams)+len(queryParams))
+
+	assign := func(p paramSpec, suffix string) paramSpec {
+		f := p.flag
+		if f == "" {
+			f = "param"
 		}
-		return keys[i].subtag < keys[j].subtag
+		if reservedFlags[f] || used[f] {
+			f = f + "-" + suffix
+		}
+		orig := f
+		for i := 2; reservedFlags[f] || used[f]; i++ {
+			f = fmt.Sprintf("%s-%d", orig, i)
+		}
+		used[f] = true
+		p.flag = f
+		return p
+	}
+
+	for _, p := range pathParams {
+		out = append(out, assign(p, "path"))
+	}
+	for _, p := range queryParams {
+		out = append(out, assign(p, "query"))
+	}
+	return out
+}
+
+func pickAccept(opMap map[string]any, specVersion string) string {
+	produces := extractStringSlice(opMap["produces"])
+	// Also check OpenAPI 3.0 responses.*.content keys.
+	if len(produces) == 0 {
+		if resps, ok := opMap["responses"].(map[string]any); ok {
+			for _, code := range []string{"200", "201", "202"} {
+				if r, ok := resps[code].(map[string]any); ok {
+					if content, ok := r["content"].(map[string]any); ok {
+						for ct := range content {
+							produces = append(produces, ct)
+						}
+					}
+				}
+			}
+			sort.Strings(produces)
+		}
+	}
+
+	normalized := make([]string, 0, len(produces))
+	for _, p := range produces {
+		p = reMediaSpace.ReplaceAllString(strings.TrimSpace(p), "")
+		if p != "" {
+			normalized = append(normalized, p)
+		}
+	}
+
+	for _, p := range normalized {
+		if strings.HasPrefix(p, "application/json") {
+			return p
+		}
+	}
+	for _, p := range normalized {
+		if strings.HasPrefix(p, "application/scim+json") {
+			return p
+		}
+	}
+	if len(normalized) > 0 {
+		return normalized[0]
+	}
+	if specVersion != "" && specVersion != "1" {
+		return "application/json;version=" + specVersion
+	}
+	return "application/json"
+}
+
+func pickContentType(opMap map[string]any) string {
+	consumes := extractStringSlice(opMap["consumes"])
+	if len(consumes) == 0 {
+		if rb, ok := opMap["requestBody"].(map[string]any); ok {
+			if content, ok := rb["content"].(map[string]any); ok {
+				for ct := range content {
+					consumes = append(consumes, ct)
+				}
+				sort.Strings(consumes)
+			}
+		}
+	}
+
+	preferred := []string{
+		"application/json",
+		"application/scim+json",
+		"application/json-patch+json",
+		"multipart/form-data",
+	}
+	for _, want := range preferred {
+		for _, c := range consumes {
+			if strings.EqualFold(strings.TrimSpace(c), want) {
+				return want
+			}
+		}
+	}
+	if len(consumes) > 0 {
+		return strings.TrimSpace(consumes[0])
+	}
+	return "application/json"
+}
+
+// tagToSubgroup converts a Swagger/OpenAPI tag like "SmartGroupsV2" or "MEMDevices"
+// into a clean kebab-case subgroup name ("smart-groups", "mem-devices").
+func tagToSubgroup(tag string) string {
+	s := strings.TrimSpace(tag)
+	s = reTrailingVer.ReplaceAllString(s, "")
+	if s == "" {
+		s = strings.TrimSpace(tag)
+	}
+	runes := []rune(s)
+	var b strings.Builder
+	for i, r := range runes {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			b.WriteByte('-')
+			continue
+		}
+		if unicode.IsUpper(r) && i > 0 {
+			prev := runes[i-1]
+			nextLower := i+1 < len(runes) && unicode.IsLower(runes[i+1])
+			if unicode.IsLower(prev) || unicode.IsDigit(prev) || (unicode.IsUpper(prev) && nextLower) {
+				b.WriteByte('-')
+			}
+		}
+		b.WriteRune(unicode.ToLower(r))
+	}
+	res := reMultiDash.ReplaceAllString(b.String(), "-")
+	res = strings.Trim(res, "-")
+	if res == "" {
+		return "general"
+	}
+	return res
+}
+
+// opUse builds a concise command name under <group> <subgroup>, stripping
+// redundant leading group/subgroup path segments.
+func opUse(method, fullPath, group, subgroup string) string {
+	segs := strings.Split(strings.Trim(fullPath, "/"), "/")
+	if len(segs) > 0 && strings.EqualFold(segs[0], group) {
+		segs = segs[1:]
+	}
+	compactSub := strings.ReplaceAll(subgroup, "-", "")
+	if len(segs) > 0 {
+		first := strings.ToLower(strings.ReplaceAll(segs[0], "-", ""))
+		first = strings.ReplaceAll(first, "_", "")
+		if first == compactSub {
+			segs = segs[1:]
+		}
+	}
+
+	parts := []string{strings.ToLower(method)}
+	for _, seg := range segs {
+		clean := strings.TrimLeft(seg, ".")
+		if strings.HasPrefix(clean, "{") && strings.HasSuffix(clean, "}") {
+			clean = clean[1 : len(clean)-1]
+		}
+		clean = safeFlagName(clean)
+		if clean != "" {
+			parts = append(parts, clean)
+		}
+	}
+	return strings.Join(parts, "-")
+}
+
+// resolveUseCollisions disambiguates operations sharing the same (group, subgroup, use)
+// by appending -v<apiVersion> to higher-version variants (and -2, -3 if still colliding).
+func resolveUseCollisions(ops []opSpec) []opSpec {
+	type key struct{ group, subgroup, use string }
+	counts := make(map[key]int)
+	for _, op := range ops {
+		counts[key{op.group, op.subgroup, op.use}]++
+	}
+
+	// Sort deterministically by (group, subgroup, use, apiVersion, pathTemplate).
+	sort.Slice(ops, func(i, j int) bool {
+		if ops[i].group != ops[j].group {
+			return ops[i].group < ops[j].group
+		}
+		if ops[i].subgroup != ops[j].subgroup {
+			return ops[i].subgroup < ops[j].subgroup
+		}
+		if ops[i].use != ops[j].use {
+			return ops[i].use < ops[j].use
+		}
+		if ops[i].apiVersion != ops[j].apiVersion {
+			return ops[i].apiVersion < ops[j].apiVersion
+		}
+		return ops[i].pathTemplate < ops[j].pathTemplate
 	})
 
-	for _, key := range keys {
-		ops := fileOps[key]
-		fname := fmt.Sprintf("internal/cli/gen/%s_%s.go", key.group, key.subtag)
-		if err := os.WriteFile(fname, []byte(generateLeafFile(key.group, ops)), 0o644); err != nil {
-			fmt.Fprintf(os.Stderr, "error writing %s: %v\n", fname, err)
-			os.Exit(1)
+	used := make(map[key]bool)
+	for i := range ops {
+		k := key{ops[i].group, ops[i].subgroup, ops[i].use}
+		if counts[k] > 1 && ops[i].apiVersion != "" && ops[i].apiVersion != "1" {
+			ops[i].use = fmt.Sprintf("%s-v%s", ops[i].use, ops[i].apiVersion)
 		}
-		fmt.Printf("  %s  (%d ops)\n", fname, len(ops))
-	}
-
-	sortedGroups := make([]string, 0, len(groupsSeen))
-	for g := range groupsSeen {
-		sortedGroups = append(sortedGroups, g)
-	}
-	sort.Strings(sortedGroups)
-
-	for _, group := range sortedGroups {
-		fname := fmt.Sprintf("internal/cli/gen/%s.go", group)
-		if err := os.WriteFile(fname, []byte(generateGroupFile(group)), 0o644); err != nil {
-			fmt.Fprintf(os.Stderr, "error writing %s: %v\n", fname, err)
-			os.Exit(1)
+		finalKey := key{ops[i].group, ops[i].subgroup, ops[i].use}
+		if used[finalKey] {
+			orig := ops[i].use
+			for n := 2; ; n++ {
+				cand := fmt.Sprintf("%s-%d", orig, n)
+				ck := key{ops[i].group, ops[i].subgroup, cand}
+				if !used[ck] {
+					ops[i].use = cand
+					finalKey = ck
+					break
+				}
+			}
 		}
-		fmt.Printf("  %s\n", fname)
+		used[finalKey] = true
+	}
+	return ops
+}
+
+func renderGroupFile(product, group string, ops []opSpec) ([]byte, error) {
+	var buf bytes.Buffer
+	fmt.Fprintf(&buf, "// Code generated by gen_cli. DO NOT EDIT.\n\n")
+	fmt.Fprintf(&buf, "package gen\n\n")
+	fmt.Fprintf(&buf, "import \"github.com/ancalabrese/ws1cli/internal/api\"\n\n")
+	fmt.Fprintf(&buf, "var %s%sOps = []api.Operation{\n", product, capitalize(group))
+
+	for _, op := range ops {
+		fmt.Fprintf(&buf, "\t{\n")
+		fmt.Fprintf(&buf, "\t\tGroup: %q,\n", op.group)
+		fmt.Fprintf(&buf, "\t\tSubgroup: %q,\n", op.subgroup)
+		fmt.Fprintf(&buf, "\t\tUse: %q,\n", op.use)
+		fmt.Fprintf(&buf, "\t\tShort: %q,\n", op.short)
+		fmt.Fprintf(&buf, "\t\tMethod: %q,\n", op.method)
+		fmt.Fprintf(&buf, "\t\tPathTemplate: %q,\n", op.pathTemplate)
+		fmt.Fprintf(&buf, "\t\tAccept: %q,\n", op.accept)
+		if op.hasBody {
+			fmt.Fprintf(&buf, "\t\tContentType: %q,\n", op.contentType)
+			fmt.Fprintf(&buf, "\t\tHasBody: true,\n")
+		}
+		if len(op.params) > 0 {
+			fmt.Fprintf(&buf, "\t\tParams: []api.ParamSpec{\n")
+			for _, p := range op.params {
+				fmt.Fprintf(&buf, "\t\t\t{Name: %q, Flag: %q, Location: api.%s, Type: api.%s, Required: %t, Description: %q},\n",
+					p.name, p.flag, p.location, p.paramType, p.required, p.description)
+			}
+			fmt.Fprintf(&buf, "\t\t},\n")
+		}
+		fmt.Fprintf(&buf, "\t},\n")
 	}
 
-	fmt.Println("Done.")
+	fmt.Fprintf(&buf, "}\n")
+	return format.Source(buf.Bytes())
+}
+
+func renderRegistryFile(product string, groups []string) ([]byte, error) {
+	var buf bytes.Buffer
+	fmt.Fprintf(&buf, "// Code generated by gen_cli. DO NOT EDIT.\n\n")
+	fmt.Fprintf(&buf, "package gen\n\n")
+	fmt.Fprintf(&buf, "import \"github.com/ancalabrese/ws1cli/internal/api\"\n\n")
+	fmt.Fprintf(&buf, "// Operations returns all generated Workspace ONE API operation descriptors.\n")
+	fmt.Fprintf(&buf, "func Operations() []api.Operation {\n")
+	fmt.Fprintf(&buf, "\tvar all []api.Operation\n")
+	for _, g := range groups {
+		fmt.Fprintf(&buf, "\tall = append(all, %s%sOps...)\n", product, capitalize(g))
+	}
+	fmt.Fprintf(&buf, "\treturn all\n")
+	fmt.Fprintf(&buf, "}\n")
+	return format.Source(buf.Bytes())
+}
+
+func extractStringSlice(raw any) []string {
+	list, ok := raw.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, len(list))
+	for _, item := range list {
+		if s, ok := item.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func stringField(m map[string]any, key string) string {
+	s, _ := m[key].(string)
+	return s
+}
+
+func cleanShort(s string) string {
+	s = reWS.ReplaceAllString(s, " ")
+	s = strings.TrimSpace(s)
+	s = reNewPrefix.ReplaceAllString(s, "")
+	runes := []rune(s)
+	if len(runes) > 120 {
+		s = string(runes[:120])
+	}
+	return s
+}
+
+func safeFlagName(name string) string {
+	s := reFlagChar.ReplaceAllString(strings.ToLower(name), "-")
+	s = reMultiDash.ReplaceAllString(s, "-")
+	return strings.Trim(s, "-")
+}
+
+func capitalize(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }

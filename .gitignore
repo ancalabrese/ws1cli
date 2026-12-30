@@ -1,9 +1,13 @@
 # Binaries for programs and plugins
+bin/
 *.exe
 *.exe~
 *.dll
 *.so
 *.dylib
+
+# Upstream Swagger specs (fetched via make fetch-specs)
+specs/uem/*.json
 
 # Test binary, built with `go test -c`
 *.test
@@ -29,4 +33,3 @@ go.work.sum
 # .vscode/
 
 .claude
-
