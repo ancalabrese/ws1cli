@@ -17,13 +17,6 @@ import (
 	"github.com/ancalabrese/ws1cli/internal/config"
 )
 
-func newTestServer(t *testing.T, handler http.HandlerFunc) *httptest.Server {
-	t.Helper()
-	srv := httptest.NewServer(handler)
-	t.Cleanup(srv.Close)
-	return srv
-}
-
 func TestHelp_DoesNotLeakTokenEnv(t *testing.T) {
 	t.Setenv("WS1_TOKEN", "supersecrettoken123")
 	store := config.NewFileStore(filepath.Join(t.TempDir(), "config.json"))
@@ -182,14 +175,15 @@ func TestLoginCmd(t *testing.T) {
 				}
 			}
 
-			tokenSrv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+			tokenSrv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusOK)
 				_, _ = w.Write([]byte(tc.tokenBody))
-			})
+			}))
 
+			tokenClient := tokenSrv.Client()
 			root := cli.NewRootCmd(cli.Dependencies{
 				Store:             store,
-				TokenClient:       tokenSrv.Client(),
+				TokenClient:       tokenClient,
 				Now:               func() time.Time { return fixedNow },
 				TokenEndpointFunc: func(string) string { return tokenSrv.URL },
 			})
@@ -402,10 +396,12 @@ func TestOperationExecution(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			tokenSrv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+			tokenSrv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusOK)
 				_, _ = w.Write([]byte(`{"access_token":"new-tok","expires_in":3600}`))
-			})
+			}))
+
+			tokenClient := tokenSrv.Client()
 
 			seed := tc.seedCfg
 			if seed.ClientID != "" {
@@ -417,7 +413,7 @@ func TestOperationExecution(t *testing.T) {
 			}
 
 			var gotPath, gotQuery, gotAccept, gotAuth, gotBody string
-			apiSrv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+			apiSrv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				gotPath = r.URL.Path
 				gotQuery = r.URL.RawQuery
 				gotAccept = r.Header.Get("Accept")
@@ -426,13 +422,14 @@ func TestOperationExecution(t *testing.T) {
 				gotBody = string(b)
 				w.WriteHeader(tc.apiStatus)
 				_, _ = w.Write([]byte(tc.apiBody))
-			})
+			}))
+			apiClient := apiSrv.Client()
 
 			root := cli.NewRootCmd(cli.Dependencies{
 				Store:         store,
 				Operations:    ops,
-				BaseTransport: apiSrv.Client().Transport,
-				TokenClient:   tokenSrv.Client(),
+				BaseTransport: apiClient.Transport,
+				TokenClient:   tokenClient,
 				Now:           func() time.Time { return fixedNow },
 				BaseURLFunc:   func(string) string { return apiSrv.URL + "/API" },
 			})

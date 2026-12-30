@@ -12,13 +12,6 @@ import (
 	"testing"
 )
 
-func newTestServer(t *testing.T, handler http.HandlerFunc) *httptest.Server {
-	t.Helper()
-	srv := httptest.NewServer(handler)
-	t.Cleanup(srv.Close)
-	return srv
-}
-
 func TestClient_Execute(t *testing.T) {
 	tests := []struct {
 		name            string
@@ -96,7 +89,7 @@ func TestClient_Execute(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			var gotPath, gotQuery, gotAccept, gotContentType, gotBody string
-			srv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+			srv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				gotPath = r.URL.Path
 				gotQuery = r.URL.RawQuery
 				gotAccept = r.Header.Get("Accept")
@@ -105,12 +98,13 @@ func TestClient_Execute(t *testing.T) {
 				gotBody = string(b)
 				w.WriteHeader(http.StatusOK)
 				_, _ = w.Write([]byte(`{"ok":true}`))
-			})
+			}))
 
+			httpClient := srv.Client()
 			var errBuf bytes.Buffer
 			client := &Client{
 				BaseURL:    srv.URL + "/API",
-				HTTPClient: srv.Client(),
+				HTTPClient: httpClient,
 				Verbose:    tc.verbose,
 				ErrOut:     &errBuf,
 			}

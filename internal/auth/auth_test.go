@@ -11,13 +11,6 @@ import (
 	"time"
 )
 
-func newTestServer(t *testing.T, handler http.HandlerFunc) *httptest.Server {
-	t.Helper()
-	srv := httptest.NewServer(handler)
-	t.Cleanup(srv.Close)
-	return srv
-}
-
 func TestFetchOAuthToken(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -54,7 +47,7 @@ func TestFetchOAuthToken(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+			srv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if err := r.ParseForm(); err != nil {
 					t.Errorf("ParseForm failed: %v", err)
 				}
@@ -63,9 +56,10 @@ func TestFetchOAuthToken(t *testing.T) {
 				}
 				w.WriteHeader(tc.statusCode)
 				_, _ = w.Write([]byte(tc.body))
-			})
+			}))
 
-			resp, err := FetchOAuthToken(context.Background(), srv.Client(), srv.URL, "cid", "csec")
+			client := srv.Client()
+			resp, err := FetchOAuthToken(context.Background(), client, srv.URL, "cid", "csec")
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("FetchOAuthToken() error = %v, wantErr %v", err, tc.wantErr)
 			}
@@ -152,7 +146,7 @@ func TestTransport_RoundTrip(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			tokenSrv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+			tokenSrv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if tc.refreshStatus == 0 {
 					t.Errorf("unexpected token refresh call")
 					w.WriteHeader(http.StatusInternalServerError)
@@ -160,15 +154,18 @@ func TestTransport_RoundTrip(t *testing.T) {
 				}
 				w.WriteHeader(tc.refreshStatus)
 				_, _ = w.Write([]byte(tc.refreshBody))
-			})
+			}))
 
 			var gotAuth, gotTenant, gotAccept string
-			apiSrv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+			apiSrv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				gotAuth = r.Header.Get("Authorization")
 				gotTenant = r.Header.Get("aw-tenant-code")
 				gotAccept = r.Header.Get("Accept")
 				w.WriteHeader(http.StatusOK)
-			})
+			}))
+
+			tokenClient := tokenSrv.Client()
+			apiClient := apiSrv.Client()
 
 			var (
 				refreshedTok string
@@ -182,8 +179,8 @@ func TestTransport_RoundTrip(t *testing.T) {
 				ClientSecret:  "csec",
 				TokenEndpoint: tokenSrv.URL,
 				ExpiresAt:     tc.expiresAt,
-				Base:          apiSrv.Client().Transport,
-				TokenClient:   tokenSrv.Client(),
+				Base:          apiClient.Transport,
+				TokenClient:   tokenClient,
 				Now:           func() time.Time { return fixedNow },
 				OnRefresh: func(tok string, exp int64) {
 					refreshed = true
@@ -232,18 +229,21 @@ func TestTransport_RoundTrip_ConcurrentRefresh(t *testing.T) {
 	fixedNow := time.Unix(1_700_000_000, 0)
 	var refreshCalls atomic.Int32
 
-	tokenSrv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+	tokenSrv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		refreshCalls.Add(1)
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"access_token":"concurrent-tok","expires_in":3600}`))
-	})
+	}))
 
-	apiSrv := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+	apiSrv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if got := r.Header.Get("Authorization"); got != "Bearer concurrent-tok" {
 			t.Errorf("Authorization = %q, want Bearer concurrent-tok", got)
 		}
 		w.WriteHeader(http.StatusOK)
-	})
+	}))
+
+	tokenClient := tokenSrv.Client()
+	apiClient := apiSrv.Client()
 
 	tr := NewTransport(TransportOptions{
 		Token:         "expired-tok",
@@ -251,8 +251,8 @@ func TestTransport_RoundTrip_ConcurrentRefresh(t *testing.T) {
 		ClientSecret:  "csec",
 		TokenEndpoint: tokenSrv.URL,
 		ExpiresAt:     fixedNow.Unix() - 10,
-		Base:          apiSrv.Client().Transport,
-		TokenClient:   tokenSrv.Client(),
+		Base:          apiClient.Transport,
+		TokenClient:   tokenClient,
 		Now:           func() time.Time { return fixedNow },
 	})
 
