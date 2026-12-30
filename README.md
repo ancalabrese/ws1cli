@@ -57,13 +57,14 @@ Commands are organised by API group and resource subgroup:
 | `mem` | Mobile Email Management (V1) |
 | `system` | System & Administration (V1–V3) |
 
-All commands output pretty-printed JSON by default (use `--raw` for raw output). Operations that accept a request body support inline JSON (`--body '{"a":1}'`), files (`--body @payload.json`), or stdin (`--body -`).
+All commands output pretty-printed JSON by default (use `--raw` for raw output). Operations that accept a request body support inline JSON (`--body '{"a":1}'`), files (`--body @payload.json`), or stdin (`--body -`). Pass `--dry-run` to any API operation to print the resolved HTTP request without making network calls (`Authorization` is redacted; the request body is printed in full).
 
 ### Examples
 
 ```bash
 ws1 mdm devices get-search --platform Android
 ws1 mdm devices get-search-v2 --platform Apple --pagesize 50
+ws1 mdm profiles put-profileuuid --profileuuid <uuid> --body @profile.json --dry-run
 ws1 mam apps get-search
 ws1 system organization-groups get-search
 ```
@@ -75,7 +76,7 @@ ws1 system organization-groups get-search
 | `--server` | `WS1_SERVER` | Server hostname override |
 | `--token` | `WS1_TOKEN` | Bearer token override (disables auto-refresh) |
 | `--tenant` | `WS1_TENANT` | `aw-tenant-code` header override |
-| `--raw` | | Print raw response body without JSON pretty-printing |
+| `--raw` | | Print raw body without JSON pretty-printing |
 | `-v, --verbose` | | Log HTTP request and response metadata to stderr |
 | `--timeout` | | HTTP request timeout (default `30s`) |
 

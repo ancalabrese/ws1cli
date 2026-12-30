@@ -473,6 +473,222 @@ func TestOperationExecution(t *testing.T) {
 	}
 }
 
+func TestDryRun(t *testing.T) {
+	fixedNow := time.Unix(1_700_000_000, 0)
+
+	ops := []api.Operation{
+		{
+			Group:        "mdm",
+			Subgroup:     "devices",
+			Use:          "get-search-v2",
+			Short:        "Search devices",
+			Method:       http.MethodGet,
+			PathTemplate: "/mdm/devices/search",
+			Accept:       "application/json;version=2",
+			Params: []api.ParamSpec{
+				{Name: "platform", Flag: "platform", Location: api.InQuery, Type: api.TypeString},
+			},
+		},
+		{
+			Group:        "mdm",
+			Subgroup:     "profiles",
+			Use:          "put-profileuuid",
+			Short:        "Update profile",
+			Method:       http.MethodPut,
+			PathTemplate: "/mdm/profiles/{profileUuid}",
+			Accept:       "application/json;version=3",
+			ContentType:  "application/json",
+			HasBody:      true,
+			Params: []api.ParamSpec{
+				{Name: "profileUuid", Flag: "profileuuid", Location: api.InPath, Type: api.TypeString, Required: true},
+			},
+		},
+		{
+			Group:        "system",
+			Subgroup:     "info",
+			Use:          "get-info",
+			Short:        "Get system info",
+			Method:       http.MethodGet,
+			PathTemplate: "/system/info",
+		},
+	}
+
+	bodyFile := filepath.Join(t.TempDir(), "profile.json")
+	if err := os.WriteFile(bodyFile, []byte(`{"Name":"CorpWiFi"}`), 0o600); err != nil {
+		t.Fatalf("WriteFile error: %v", err)
+	}
+
+	tests := []struct {
+		name           string
+		seedCfg        *config.Config
+		args           []string
+		stdin          string
+		wantSubstrings []string
+		wantAbsent     []string
+		wantConfigKept bool
+		wantErr        bool
+	}{
+		{
+			name:    "success",
+			seedCfg: &config.Config{Server: "as1831.awmdm.com", Tenant: "t1", Token: "super-secret-tok"},
+			args:    []string{"mdm", "profiles", "put-profileuuid", "--profileuuid", "abc-123", "--body", "@" + bodyFile, "--dry-run"},
+			wantSubstrings: []string{
+				"DRY RUN (no request sent)",
+				"PUT https://as1831.awmdm.com/API/mdm/profiles/abc-123",
+				"Accept: application/json;version=3",
+				"Authorization: Bearer <redacted>",
+				"Aw-Tenant-Code: t1",
+				"Content-Type: application/json",
+				`"Name": "CorpWiFi"`,
+			},
+			wantAbsent: []string{"super-secret-tok"},
+		},
+		{
+			name: "works_without_auth_token",
+			args: []string{"mdm", "devices", "get-search-v2", "--server", "as1831.awmdm.com", "--platform", "Android", "--dry-run"},
+			wantSubstrings: []string{
+				"DRY RUN (no request sent)",
+				"GET https://as1831.awmdm.com/API/mdm/devices/search?platform=Android",
+				"Accept: application/json;version=2",
+			},
+			wantAbsent: []string{"Authorization:"},
+		},
+		{
+			name: "expired_token_skips_refresh",
+			seedCfg: &config.Config{
+				Server:       "as1831.awmdm.com",
+				Token:        "expired-secret",
+				ClientID:     "cid",
+				ClientSecret: "csec",
+				ExpiresAt:    fixedNow.Unix() - 60,
+			},
+			args: []string{"mdm", "devices", "get-search-v2", "--dry-run"},
+			wantSubstrings: []string{
+				"DRY RUN (no request sent)",
+				"Authorization: Bearer <redacted>",
+			},
+			wantAbsent: []string{"expired-secret"},
+		},
+		{
+			name:    "stdin_body_with_raw_flag",
+			seedCfg: &config.Config{Server: "as1831.awmdm.com"},
+			args:    []string{"mdm", "profiles", "put-profileuuid", "--profileuuid", "p-1", "--body", "-", "--raw", "--dry-run"},
+			stdin:   `{"a":1}`,
+			wantSubstrings: []string{
+				"PUT https://as1831.awmdm.com/API/mdm/profiles/p-1",
+				`{"a":1}`,
+			},
+		},
+		{
+			name:    "empty_accept_defaults_to_application_json",
+			seedCfg: &config.Config{Server: "as1831.awmdm.com"},
+			args:    []string{"system", "info", "get-info", "--dry-run"},
+			wantSubstrings: []string{
+				"GET https://as1831.awmdm.com/API/system/info",
+				"Accept: application/json",
+			},
+		},
+		{
+			name:           "logout_rejects_dry_run_error",
+			seedCfg:        &config.Config{Server: "as1831.awmdm.com", Token: "keep-me"},
+			args:           []string{"logout", "--all", "--dry-run"},
+			wantConfigKept: true,
+			wantErr:        true,
+		},
+		{
+			name:    "missing_server_error",
+			args:    []string{"mdm", "devices", "get-search-v2", "--dry-run"},
+			wantErr: true,
+		},
+		{
+			name:    "missing_required_flag_error",
+			seedCfg: &config.Config{Server: "as1831.awmdm.com"},
+			args:    []string{"mdm", "profiles", "put-profileuuid", "--dry-run"},
+			wantErr: true,
+		},
+		{
+			name:    "missing_body_file_error",
+			seedCfg: &config.Config{Server: "as1831.awmdm.com"},
+			args:    []string{"mdm", "profiles", "put-profileuuid", "--profileuuid", "p-1", "--body", "@/nonexistent/file.json", "--dry-run"},
+			wantErr: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			apiHits := 0
+			apiSrv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				apiHits++
+				w.WriteHeader(http.StatusInternalServerError)
+			}))
+			apiClient := apiSrv.Client()
+
+			tokenHits := 0
+			tokenSrv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				tokenHits++
+				w.WriteHeader(http.StatusInternalServerError)
+			}))
+			tokenClient := tokenSrv.Client()
+
+			store := config.NewFileStore(filepath.Join(t.TempDir(), "config.json"))
+			if tc.seedCfg != nil {
+				seed := *tc.seedCfg
+				if seed.ClientID != "" {
+					seed.TokenEndpoint = tokenSrv.URL
+				}
+				if err := store.Save(seed); err != nil {
+					t.Fatalf("Save error: %v", err)
+				}
+			}
+
+			root := cli.NewRootCmd(cli.Dependencies{
+				Store:         store,
+				Operations:    ops,
+				BaseTransport: apiClient.Transport,
+				TokenClient:   tokenClient,
+				Now:           func() time.Time { return fixedNow },
+			})
+			var out bytes.Buffer
+			root.SetOut(&out)
+			root.SetErr(&out)
+			if tc.stdin != "" {
+				root.SetIn(strings.NewReader(tc.stdin))
+			}
+			root.SetArgs(tc.args)
+
+			err := root.Execute()
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("Execute() error = %v, wantErr %v", err, tc.wantErr)
+			}
+			if apiHits != 0 {
+				t.Errorf("dry-run made %d API HTTP calls, want 0", apiHits)
+			}
+			if tokenHits != 0 {
+				t.Errorf("dry-run made %d OAuth token calls, want 0", tokenHits)
+			}
+			if tc.wantConfigKept {
+				if _, loadErr := store.Load(); loadErr != nil {
+					t.Errorf("expected config to remain intact, Load() error = %v", loadErr)
+				}
+			}
+			if tc.wantErr {
+				return
+			}
+			got := out.String()
+			for _, sub := range tc.wantSubstrings {
+				if !strings.Contains(got, sub) {
+					t.Errorf("output missing %q:\n%s", sub, got)
+				}
+			}
+			for _, bad := range tc.wantAbsent {
+				if strings.Contains(got, bad) {
+					t.Errorf("output unexpectedly contains %q:\n%s", bad, got)
+				}
+			}
+		})
+	}
+}
+
 func TestGeneratedOperationsRegistry(t *testing.T) {
 	ops := gen.Operations()
 	if len(ops) < 1000 {

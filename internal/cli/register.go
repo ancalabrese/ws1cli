@@ -1,12 +1,17 @@
 package cli
 
 import (
+	"bytes"
 	"fmt"
+	"io"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/ancalabrese/ws1cli/internal/api"
+	"github.com/ancalabrese/ws1cli/internal/auth"
+	"github.com/ancalabrese/ws1cli/internal/config"
 	"github.com/ancalabrese/ws1cli/internal/output"
 	"github.com/spf13/cobra"
 )
@@ -83,13 +88,23 @@ func newOperationCmd(app *appContext, op api.Operation) *cobra.Command {
 		bodySpec            string
 		acceptOverride      string
 		contentTypeOverride string
+		dryRun              bool
 	)
 
 	cmd := &cobra.Command{
 		Use:   op.Use,
 		Short: op.Short,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := app.newAPIClient(cmd)
+			var (
+				client *api.Client
+				cfg    config.Config
+				err    error
+			)
+			if dryRun {
+				client, cfg, err = app.dryRunClient()
+			} else {
+				client, err = app.newAPIClient(cmd)
+			}
 			if err != nil {
 				return err
 			}
@@ -119,18 +134,29 @@ func newOperationCmd(app *appContext, op api.Operation) *cobra.Command {
 				}
 			}
 
-			bodyReader, err := api.ResolveBody(bodySpec, cmd.InOrStdin())
+			bodyBytes, err := resolveBody(bodySpec, cmd.InOrStdin())
 			if err != nil {
 				return err
 			}
 
-			status, respBody, err := client.Execute(cmd.Context(), op, api.RequestConfig{
+			var bodyReader io.Reader
+			if bodyBytes != nil {
+				bodyReader = bytes.NewReader(bodyBytes)
+			}
+
+			reqCfg := api.RequestConfig{
 				PathParams:  pathParams,
 				QueryParams: queryParams,
 				Body:        bodyReader,
 				Accept:      acceptOverride,
 				ContentType: contentTypeOverride,
-			})
+			}
+
+			if dryRun {
+				return executeDryRun(cmd, client, cfg, op, reqCfg, bodyBytes, app.flags.raw)
+			}
+
+			status, respBody, err := client.Execute(cmd.Context(), op, reqCfg)
 			if err != nil {
 				return err
 			}
@@ -178,6 +204,47 @@ func newOperationCmd(app *appContext, op api.Operation) *cobra.Command {
 		cmd.Flags().StringVar(&contentTypeOverride, "content-type", "", "Override request Content-Type header (default: "+op.ContentType+")")
 	}
 	cmd.Flags().StringVar(&acceptOverride, "accept", "", "Override Accept header (default: "+op.Accept+")")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Print the resolved API request without sending it")
 
 	return cmd
+}
+
+// resolveBody interprets a CLI --body argument:
+//   - empty string returns nil (no body)
+//   - "-" reads from stdin
+//   - "@<path>" reads from the specified file
+//   - any other value is used verbatim
+func resolveBody(rawBody string, stdin io.Reader) ([]byte, error) {
+	if rawBody == "" {
+		return nil, nil
+	}
+	if rawBody == "-" {
+		data, err := io.ReadAll(stdin)
+		if err != nil {
+			return nil, fmt.Errorf("reading body from stdin: %w", err)
+		}
+		return data, nil
+	}
+	if strings.HasPrefix(rawBody, "@") {
+		path := rawBody[1:]
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("reading body file %q: %w", path, err)
+		}
+		return data, nil
+	}
+	return []byte(rawBody), nil
+}
+
+func executeDryRun(cmd *cobra.Command, client *api.Client, cfg config.Config, op api.Operation, reqCfg api.RequestConfig, bodyBytes []byte, raw bool) error {
+	req, err := client.BuildRequest(cmd.Context(), op, reqCfg)
+	if err != nil {
+		return err
+	}
+	tok := ""
+	if cfg.Token != "" {
+		tok = "<redacted>"
+	}
+	auth.ApplyHeaders(req, tok, cfg.Tenant)
+	return output.PrintDryRun(cmd.OutOrStdout(), req, bodyBytes, raw)
 }

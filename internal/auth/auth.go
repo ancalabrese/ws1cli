@@ -160,6 +160,19 @@ func (t *Transport) credentials(ctx context.Context) (string, string, error) {
 	return t.token, t.tenant, nil
 }
 
+// ApplyHeaders attaches Authorization, aw-tenant-code, and default Accept headers to req.
+func ApplyHeaders(req *http.Request, token, tenant string) {
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if tenant != "" {
+		req.Header.Set("aw-tenant-code", tenant)
+	}
+	if req.Header.Get("Accept") == "" {
+		req.Header.Set("Accept", "application/json")
+	}
+}
+
 // RoundTrip refreshes the token if within 60 seconds of expiry, attaches auth headers,
 // and forwards the request to the underlying RoundTripper.
 func (t *Transport) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -169,15 +182,7 @@ func (t *Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 
 	clone := r.Clone(r.Context())
-	if tok != "" {
-		clone.Header.Set("Authorization", "Bearer "+tok)
-	}
-	if ten != "" {
-		clone.Header.Set("aw-tenant-code", ten)
-	}
-	if clone.Header.Get("Accept") == "" {
-		clone.Header.Set("Accept", "application/json")
-	}
+	ApplyHeaders(clone, tok, ten)
 	return t.base.RoundTrip(clone)
 }
 
