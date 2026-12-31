@@ -87,7 +87,7 @@ var reservedFlags = map[string]bool{
 func main() {
 	manifestPath := flag.String("manifest", "specs/manifest.json", "Path to specs manifest JSON")
 	outDir := flag.String("out", "internal/cli/gen", "Output directory for generated Go files")
-	commandMapPath := flag.String("command-map", "specs/command_map.json", "Path to command stability lockfile JSON (empty to disable)")
+	commandMapPath := flag.String("command-map", "specs/command_map.json", "Path to command stability lockfile JSON")
 	flag.Parse()
 
 	if err := generate(*manifestPath, *outDir, *commandMapPath); err != nil {
@@ -206,12 +206,10 @@ func generate(manifestPath, outDir, commandMapPath string) error {
 		fmt.Printf("  %s\n", rf.label)
 	}
 
-	if commandMapPath != "" {
-		if err := saveCommandMap(commandMapPath, updatedMap); err != nil {
-			return err
-		}
-		fmt.Printf("  %s (%d commands)\n", commandMapPath, len(updatedMap))
+	if err := saveCommandMap(commandMapPath, updatedMap); err != nil {
+		return err
 	}
+	fmt.Printf("  %s (%d commands)\n", commandMapPath, len(updatedMap))
 	return nil
 }
 
@@ -612,7 +610,7 @@ func opPathParamSuffix(op opSpec) string {
 
 func loadCommandMap(path string) (map[string]string, error) {
 	if path == "" {
-		return map[string]string{}, nil
+		return nil, errors.New("command map path is required")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {

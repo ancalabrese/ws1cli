@@ -310,7 +310,7 @@ func TestLoadCommandMap(t *testing.T) {
 		want    map[string]string
 		wantErr bool
 	}{
-		{name: "empty_path_returns_empty_map", path: "", want: map[string]string{}},
+		{name: "empty_path_error", path: "", wantErr: true},
 		{name: "missing_file_returns_empty_map", path: filepath.Join(dir, "missing.json"), want: map[string]string{}},
 		{name: "success", path: validPath, want: map[string]string{"GET /a@v1": "mdm a get"}},
 		{name: "malformed_json_error", path: corruptPath, wantErr: true},
