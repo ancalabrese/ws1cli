@@ -210,6 +210,78 @@ func TestLoginCmd(t *testing.T) {
 	}
 }
 
+func TestLoginCmd_AuthURL(t *testing.T) {
+	tests := []struct {
+		name     string
+		envPath  string
+		flagPath string
+		wantPath string
+	}{
+		{
+			name:     "env_auth_url_overrides_region",
+			envPath:  "/from-env",
+			wantPath: "/from-env",
+		},
+		{
+			name:     "flag_auth_url_overrides_env",
+			envPath:  "/from-env",
+			flagPath: "/from-flag",
+			wantPath: "/from-flag",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotPath string
+			tokenSrv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotPath = r.URL.Path
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte(`{"access_token":"tok-1","expires_in":3600}`))
+			}))
+			tokenClient := tokenSrv.Client()
+
+			if tc.envPath != "" {
+				t.Setenv("WS1_AUTH_URL", tokenSrv.URL+tc.envPath)
+			}
+
+			store := config.NewFileStore(filepath.Join(t.TempDir(), "config.json"))
+			if err := store.Save(config.Config{Server: "as1831.awmdm.com"}); err != nil {
+				t.Fatalf("Save error: %v", err)
+			}
+
+			args := []string{"login", "--client-id", "cid", "--secret", "csec"}
+			if tc.flagPath != "" {
+				args = append(args, "--auth-url", tokenSrv.URL+tc.flagPath)
+			}
+
+			root := cli.NewRootCmd(cli.Dependencies{
+				Store:             store,
+				TokenClient:       tokenClient,
+				TokenEndpointFunc: func(string) string { return tokenSrv.URL + "/from-region" },
+			})
+			var out bytes.Buffer
+			root.SetOut(&out)
+			root.SetErr(&out)
+			root.SetArgs(args)
+
+			if err := root.Execute(); err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			if gotPath != tc.wantPath {
+				t.Errorf("token request path = %q, want %q", gotPath, tc.wantPath)
+			}
+			cfg, err := store.Load()
+			if err != nil {
+				t.Fatalf("Load() error: %v", err)
+			}
+			wantEndpoint := tokenSrv.URL + tc.wantPath
+			if cfg.TokenEndpoint != wantEndpoint {
+				t.Errorf("saved TokenEndpoint = %q, want %q", cfg.TokenEndpoint, wantEndpoint)
+			}
+		})
+	}
+}
+
 func TestLogoutCmd(t *testing.T) {
 	tests := []struct {
 		name           string
