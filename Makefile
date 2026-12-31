@@ -4,12 +4,9 @@ MANIFEST     := specs/manifest.json
 SPEC_VERSION ?= $(shell jq -r '.release' $(MANIFEST))
 UEM_SPEC_URL := https://raw.githubusercontent.com/euc-dev/ws1-uem-apis/main/docs/versions/$(SPEC_VERSION)
 
-.PHONY: all build run test vet gen fetch-specs install clean
+.PHONY: all build test vet gen fetch-specs install clean
 
 all: build
-
-run:
-	go run ./cmd/ws1/main.go
 
 fetch-specs:
 	mkdir -p specs/uem
