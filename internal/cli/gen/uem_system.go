@@ -8,7 +8,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "acc-multi-part-log-upload",
-		Use:          "post-groups-organizationgroupuuid-acc-multipart-log-upload-complete-upload",
+		Use:          "post-groups-acc-multipart-log-upload-complete-upload",
 		Short:        "Completes the chunked upload process for a file",
 		Method:       "POST",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/acc-multipart-log-upload/complete-upload",
@@ -22,7 +22,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "acc-multi-part-log-upload",
-		Use:          "post-groups-organizationgroupuuid-acc-multipart-log-upload-initiate-chunked-upload",
+		Use:          "post-groups-acc-multipart-log-upload-initiate-chunked-upload",
 		Short:        "Initiates a chunked upload process for a file",
 		Method:       "POST",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/acc-multipart-log-upload/initiate-chunked-upload",
@@ -36,7 +36,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "acc-multi-part-log-upload",
-		Use:          "post-groups-organizationgroupuuid-acc-multipart-log-upload-notify",
+		Use:          "post-groups-acc-multipart-log-upload-notify",
 		Short:        "Raises a failure / log not found notification for a log upload process",
 		Method:       "POST",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/acc-multipart-log-upload/notify",
@@ -50,7 +50,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "acc-multi-part-log-upload",
-		Use:          "post-groups-organizationgroupuuid-acc-multipart-log-upload-upload-chunk",
+		Use:          "post-groups-acc-multipart-log-upload-upload-chunk",
 		Short:        "Uploads a chunk of a file as part of a chunked upload process",
 		Method:       "POST",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/acc-multipart-log-upload/upload-chunk",
@@ -97,7 +97,31 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "admins",
-		Use:          "delete-groups-organizationgroupuuid-admins-adminuseruuid-roles-roleuuid",
+		Use:          "delete",
+		Short:        "Deletes the specified admin user.",
+		Method:       "DELETE",
+		PathTemplate: "/system/admins/{uuid}",
+		Accept:       "application/json;version=2",
+		Params: []api.ParamSpec{
+			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Admin user UUID to be deleted(Required)."},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "admins",
+		Use:          "delete-delete",
+		Short:        "Deletes the specified admin user.",
+		Method:       "DELETE",
+		PathTemplate: "/system/admins/{id}/delete",
+		Accept:       "application/json;version=1",
+		Params: []api.ParamSpec{
+			{Name: "id", Flag: "id", Location: api.InPath, Type: api.TypeInt, Required: true, Description: "The admin user ID (Required)."},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "admins",
+		Use:          "delete-groups-admins-roles",
 		Short:        "Removes a role from the specified admin user.",
 		Method:       "DELETE",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/admins/{adminUserUuid}/roles/{roleUuid}",
@@ -111,49 +135,50 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "admins",
-		Use:          "delete-id-delete",
-		Short:        "Deletes the specified admin user.",
-		Method:       "DELETE",
-		PathTemplate: "/system/admins/{id}/delete",
-		Accept:       "application/json;version=1",
-		Params: []api.ParamSpec{
-			{Name: "id", Flag: "id", Location: api.InPath, Type: api.TypeInt, Required: true, Description: "The admin user ID (Required)."},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "admins",
-		Use:          "delete-uuid",
-		Short:        "Deletes the specified admin user.",
-		Method:       "DELETE",
-		PathTemplate: "/system/admins/{uuid}",
-		Accept:       "application/json;version=2",
-		Params: []api.ParamSpec{
-			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Admin user UUID to be deleted(Required)."},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "admins",
-		Use:          "get-adminid-configurationsaboutpage",
-		Short:        "Retrieves the value for showConfigurationsAboutPage.",
-		Method:       "GET",
-		PathTemplate: "/system/admins/{adminId}/configurationsaboutpage",
-		Accept:       "application/json;version=1",
-		Params: []api.ParamSpec{
-			{Name: "adminId", Flag: "adminid", Location: api.InPath, Type: api.TypeInt, Required: true, Description: "Identifier for an admin(Required)."},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "admins",
-		Use:          "get-id",
+		Use:          "get-by-id",
 		Short:        "Retrieves information about the specified admin user.",
 		Method:       "GET",
 		PathTemplate: "/system/admins/{id}",
 		Accept:       "application/json;version=1",
 		Params: []api.ParamSpec{
 			{Name: "id", Flag: "id", Location: api.InPath, Type: api.TypeInt, Required: true, Description: "The admin user ID (Required)."},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "admins",
+		Use:          "get-by-uuid-v2",
+		Short:        "Retrieves information about the specified admin user.",
+		Method:       "GET",
+		PathTemplate: "/system/admins/{uuid}",
+		Accept:       "application/json;version=2",
+		Params: []api.ParamSpec{
+			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Admin user UUID(Required)."},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "admins",
+		Use:          "get-by-uuid-v3",
+		Short:        "Retrieve the admin user details.",
+		Method:       "GET",
+		PathTemplate: "/system/admins/{uuid}",
+		Accept:       "application/json;version=3",
+		Params: []api.ParamSpec{
+			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Uuid of the Admin User.(Required)."},
+			{Name: "organization-group-uuid", Flag: "organization-group-uuid", Location: api.InQuery, Type: api.TypeString, Required: true, Description: "Uuid of the user organization group.(Required)"},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "admins",
+		Use:          "get-configurationsaboutpage",
+		Short:        "Retrieves the value for showConfigurationsAboutPage.",
+		Method:       "GET",
+		PathTemplate: "/system/admins/{adminId}/configurationsaboutpage",
+		Accept:       "application/json;version=1",
+		Params: []api.ParamSpec{
+			{Name: "adminId", Flag: "adminid", Location: api.InPath, Type: api.TypeInt, Required: true, Description: "Identifier for an admin(Required)."},
 		},
 	},
 	{
@@ -206,7 +231,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "admins",
-		Use:          "get-support-useruuid",
+		Use:          "get-support",
 		Short:        "Retrieve the support admin user.",
 		Method:       "GET",
 		PathTemplate: "/system/admins/support/{userUuid}",
@@ -219,7 +244,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "admins",
-		Use:          "get-useruuid-tos-acceptance-tosacceptanceuuid",
+		Use:          "get-tos-acceptance",
 		Short:        "Returns terms of use acceptance details.",
 		Method:       "GET",
 		PathTemplate: "/system/admins/{userUuid}/tos-acceptance/{tosAcceptanceUuid}",
@@ -232,32 +257,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "admins",
-		Use:          "get-uuid-v2",
-		Short:        "Retrieves information about the specified admin user.",
-		Method:       "GET",
-		PathTemplate: "/system/admins/{uuid}",
-		Accept:       "application/json;version=2",
-		Params: []api.ParamSpec{
-			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Admin user UUID(Required)."},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "admins",
-		Use:          "get-uuid-v3",
-		Short:        "Retrieve the admin user details.",
-		Method:       "GET",
-		PathTemplate: "/system/admins/{uuid}",
-		Accept:       "application/json;version=3",
-		Params: []api.ParamSpec{
-			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Uuid of the Admin User.(Required)."},
-			{Name: "organization-group-uuid", Flag: "organization-group-uuid", Location: api.InQuery, Type: api.TypeString, Required: true, Description: "Uuid of the user organization group.(Required)"},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "admins",
-		Use:          "patch-useruuid-activate-admin",
+		Use:          "patch-activate-admin",
 		Short:        "Activate the admin account.",
 		Method:       "PATCH",
 		PathTemplate: "/system/admins/{userUuid}/activate-admin",
@@ -271,7 +271,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "admins",
-		Use:          "patch-useruuid-status",
+		Use:          "patch-status",
 		Short:        "Update the status of Admin based on the parameter passed.",
 		Method:       "PATCH",
 		PathTemplate: "/system/admins/{userUuid}/status",
@@ -296,20 +296,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "admins",
-		Use:          "post-adminid-configurationsaboutpage-showpage",
-		Short:        "Updates the value for showConfigurationsAboutPage.",
-		Method:       "POST",
-		PathTemplate: "/system/admins/{adminId}/configurationsaboutpage/{showpage}",
-		Accept:       "application/json;version=1",
-		Params: []api.ParamSpec{
-			{Name: "adminId", Flag: "adminid", Location: api.InPath, Type: api.TypeInt, Required: true, Description: "Identifier for an admin(Required)."},
-			{Name: "showpage", Flag: "showpage", Location: api.InPath, Type: api.TypeBool, Required: true, Description: "true if the About page should be displayed for Configurations(Required)."},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "admins",
-		Use:          "post-id-addrole",
+		Use:          "post-addrole",
 		Short:        "Adds a role to the specified admin user.",
 		Method:       "POST",
 		PathTemplate: "/system/admins/{id}/addrole",
@@ -323,7 +310,35 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "admins",
-		Use:          "post-id-changepassword",
+		Use:          "post-by-uuid",
+		Short:        "Admin Actions.",
+		Method:       "POST",
+		PathTemplate: "/system/admins/{uuid}",
+		Accept:       "application/json;version=3",
+		Params: []api.ParamSpec{
+			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Uuid of the Admin User.(Required)."},
+			{Name: "action", Flag: "action", Location: api.InQuery, Type: api.TypeString, Required: true, Description: "Type of action that need to be performed.(Required)"},
+			{Name: "user_organization_group_uuid", Flag: "user-organization-group-uuid", Location: api.InQuery, Type: api.TypeString, Required: true, Description: "Uuid of the user's Organization group.(Required)"},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "admins",
+		Use:          "post-certificate",
+		Short:        "Generate Client certificate for an admin.",
+		Method:       "POST",
+		PathTemplate: "/system/admins/{userUuid}/certificate",
+		Accept:       "application/json;version=3",
+		ContentType:  "application/json",
+		HasBody:      true,
+		Params: []api.ParamSpec{
+			{Name: "userUuid", Flag: "useruuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Uuid of the Admin User.(Required)."},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "admins",
+		Use:          "post-changepassword",
 		Short:        "Changes the specified admin user's password.",
 		Method:       "POST",
 		PathTemplate: "/system/admins/{id}/changepassword",
@@ -337,7 +352,46 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "admins",
-		Use:          "post-id-removerole",
+		Use:          "post-configurationsaboutpage",
+		Short:        "Updates the value for showConfigurationsAboutPage.",
+		Method:       "POST",
+		PathTemplate: "/system/admins/{adminId}/configurationsaboutpage/{showpage}",
+		Accept:       "application/json;version=1",
+		Params: []api.ParamSpec{
+			{Name: "adminId", Flag: "adminid", Location: api.InPath, Type: api.TypeInt, Required: true, Description: "Identifier for an admin(Required)."},
+			{Name: "showpage", Flag: "showpage", Location: api.InPath, Type: api.TypeBool, Required: true, Description: "true if the About page should be displayed for Configurations(Required)."},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "admins",
+		Use:          "post-export-certificate",
+		Short:        "Export client certificate.",
+		Method:       "POST",
+		PathTemplate: "/system/admins/{userUuid}/export-certificate",
+		Accept:       "application/x-pkcs-12;version=3",
+		ContentType:  "application/json",
+		HasBody:      true,
+		Params: []api.ParamSpec{
+			{Name: "userUuid", Flag: "useruuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Uuid of the Admin User.(Required)."},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "admins",
+		Use:          "post-password-reset-email",
+		Short:        "Issues a password reset email for the specified admin user.",
+		Method:       "POST",
+		PathTemplate: "/system/admins/{uuid}/password-reset-email",
+		Accept:       "application/json;version=2",
+		Params: []api.ParamSpec{
+			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "The admin user UUID (Required)."},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "admins",
+		Use:          "post-removerole",
 		Short:        "Removes a role from the specified admin user.",
 		Method:       "POST",
 		PathTemplate: "/system/admins/{id}/removerole",
@@ -346,20 +400,6 @@ var uemSystemOps = []api.Operation{
 		HasBody:      true,
 		Params: []api.ParamSpec{
 			{Name: "id", Flag: "id", Location: api.InPath, Type: api.TypeInt, Required: true, Description: "The admin user ID. (Required)."},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "admins",
-		Use:          "post-id-update",
-		Short:        "Updates the specified admin user.",
-		Method:       "POST",
-		PathTemplate: "/system/admins/{id}/update",
-		Accept:       "application/json;version=1",
-		ContentType:  "application/json",
-		HasBody:      true,
-		Params: []api.ParamSpec{
-			{Name: "id", Flag: "id", Location: api.InPath, Type: api.TypeInt, Required: true, Description: "The admin user ID (Required)."},
 		},
 	},
 	{
@@ -401,35 +441,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "admins",
-		Use:          "post-useruuid-certificate",
-		Short:        "Generate Client certificate for an admin.",
-		Method:       "POST",
-		PathTemplate: "/system/admins/{userUuid}/certificate",
-		Accept:       "application/json;version=3",
-		ContentType:  "application/json",
-		HasBody:      true,
-		Params: []api.ParamSpec{
-			{Name: "userUuid", Flag: "useruuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Uuid of the Admin User.(Required)."},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "admins",
-		Use:          "post-useruuid-export-certificate",
-		Short:        "Export client certificate.",
-		Method:       "POST",
-		PathTemplate: "/system/admins/{userUuid}/export-certificate",
-		Accept:       "application/x-pkcs-12;version=3",
-		ContentType:  "application/json",
-		HasBody:      true,
-		Params: []api.ParamSpec{
-			{Name: "userUuid", Flag: "useruuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Uuid of the Admin User.(Required)."},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "admins",
-		Use:          "post-useruuid-tos-acceptance-reports",
+		Use:          "post-tos-acceptance-reports",
 		Short:        "Queue Terms of service acceptance report.",
 		Method:       "POST",
 		PathTemplate: "/system/admins/{userUuid}/tos-acceptance/reports",
@@ -443,7 +455,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "admins",
-		Use:          "post-useruuid-tos-acceptance-search",
+		Use:          "post-tos-acceptance-search",
 		Short:        "Returns a list of admin users terms of service acceptance list.",
 		Method:       "POST",
 		PathTemplate: "/system/admins/{userUuid}/tos-acceptance/search",
@@ -457,27 +469,15 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "admins",
-		Use:          "post-uuid",
-		Short:        "Admin Actions.",
+		Use:          "post-update",
+		Short:        "Updates the specified admin user.",
 		Method:       "POST",
-		PathTemplate: "/system/admins/{uuid}",
-		Accept:       "application/json;version=3",
+		PathTemplate: "/system/admins/{id}/update",
+		Accept:       "application/json;version=1",
+		ContentType:  "application/json",
+		HasBody:      true,
 		Params: []api.ParamSpec{
-			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Uuid of the Admin User.(Required)."},
-			{Name: "action", Flag: "action", Location: api.InQuery, Type: api.TypeString, Required: true, Description: "Type of action that need to be performed.(Required)"},
-			{Name: "user_organization_group_uuid", Flag: "user-organization-group-uuid", Location: api.InQuery, Type: api.TypeString, Required: true, Description: "Uuid of the user's Organization group.(Required)"},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "admins",
-		Use:          "post-uuid-password-reset-email",
-		Short:        "Issues a password reset email for the specified admin user.",
-		Method:       "POST",
-		PathTemplate: "/system/admins/{uuid}/password-reset-email",
-		Accept:       "application/json;version=2",
-		Params: []api.ParamSpec{
-			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "The admin user UUID (Required)."},
+			{Name: "id", Flag: "id", Location: api.InPath, Type: api.TypeInt, Required: true, Description: "The admin user ID (Required)."},
 		},
 	},
 	{
@@ -505,7 +505,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "admins",
-		Use:          "put-groups-organizationgroupuuid-admins-adminuseruuid-roles-roleuuid",
+		Use:          "put-groups-admins-roles",
 		Short:        "Adds a role to the specified admin user.",
 		Method:       "PUT",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/admins/{adminUserUuid}/roles/{roleUuid}",
@@ -519,7 +519,21 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "admins",
-		Use:          "put-support-useruuid",
+		Use:          "put-password",
+		Short:        "Changes the specified admin user's password.",
+		Method:       "PUT",
+		PathTemplate: "/system/admins/{uuid}/password",
+		Accept:       "application/json;version=2",
+		ContentType:  "application/json",
+		HasBody:      true,
+		Params: []api.ParamSpec{
+			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "The admin user udid (Required)."},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "admins",
+		Use:          "put-support",
 		Short:        "Update support admin user.",
 		Method:       "PUT",
 		PathTemplate: "/system/admins/support/{userUuid}",
@@ -534,21 +548,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "admins",
-		Use:          "put-uuid-password",
-		Short:        "Changes the specified admin user's password.",
-		Method:       "PUT",
-		PathTemplate: "/system/admins/{uuid}/password",
-		Accept:       "application/json;version=2",
-		ContentType:  "application/json",
-		HasBody:      true,
-		Params: []api.ParamSpec{
-			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "The admin user udid (Required)."},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "admins",
-		Use:          "put-uuid-v2",
+		Use:          "put-v2",
 		Short:        "Updates the specified admin user.",
 		Method:       "PUT",
 		PathTemplate: "/system/admins/{uuid}",
@@ -562,7 +562,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "admins",
-		Use:          "put-uuid-v3",
+		Use:          "put-v3",
 		Short:        "Update the admin user details.",
 		Method:       "PUT",
 		PathTemplate: "/system/admins/{uuid}",
@@ -594,19 +594,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "advanced-ldap-sync-job",
-		Use:          "get-advanced-ldap-sync-jobs-status-uuid",
-		Short:        "Gets LDAP sync job details.",
-		Method:       "GET",
-		PathTemplate: "/system/advanced-ldap-sync-jobs/status/{uuid}",
-		Accept:       "application/json;version=1",
-		Params: []api.ParamSpec{
-			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "The unique id of the advanced ldap sync job.(Required)."},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "advanced-ldap-sync-job",
-		Use:          "get-advanced-ldap-sync-jobs-uuid",
+		Use:          "get-advanced-ldap-sync-jobs-by-uuid",
 		Short:        "Gets LDAP sync job details. Allows admins to preview the changes to enrollment user attributes.",
 		Method:       "GET",
 		PathTemplate: "/system/advanced-ldap-sync-jobs/{uuid}",
@@ -621,7 +609,19 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "advanced-ldap-sync-job",
-		Use:          "get-advancedldapsyncjobs-uuid",
+		Use:          "get-advanced-ldap-sync-jobs-status",
+		Short:        "Gets LDAP sync job details.",
+		Method:       "GET",
+		PathTemplate: "/system/advanced-ldap-sync-jobs/status/{uuid}",
+		Accept:       "application/json;version=1",
+		Params: []api.ParamSpec{
+			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "The unique id of the advanced ldap sync job.(Required)."},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "advanced-ldap-sync-job",
+		Use:          "get-advancedldapsyncjobs",
 		Short:        "Gets LDAP sync job details. Allows admins to preview the changes to enrollment user attributes.",
 		Method:       "GET",
 		PathTemplate: "/system/advancedldapsyncjobs/{uuid}",
@@ -638,7 +638,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "advanced-ldap-sync-job",
-		Use:          "get-groups-oguuid-enrollment-users",
+		Use:          "get-groups-enrollment-users",
 		Short:        "Gets Enrollment user details for a particular Organization group.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{oguuid}/enrollment_users",
@@ -662,7 +662,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "advanced-ldap-sync-job",
-		Use:          "post-advanced-ldap-sync-jobs-uuid",
+		Use:          "post-advanced-ldap-sync-jobs-by-uuid",
 		Short:        "Approves or declines the created LDAP sync job.",
 		Method:       "POST",
 		PathTemplate: "/system/advanced-ldap-sync-jobs/{uuid}",
@@ -677,7 +677,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "android-work",
-		Use:          "get-groups-id-androidwork",
+		Use:          "get-groups-androidwork",
 		Short:        "Gets the Android Work Settings for Passed Location Group.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{id}/androidwork",
@@ -689,7 +689,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "apns",
-		Use:          "get-groups-id-apns",
+		Use:          "get-groups-apns-by-id",
 		Short:        "Method to Create APNs Certificate Request.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{id}/apns",
@@ -702,7 +702,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "apns",
-		Use:          "get-groups-uuid-apns",
+		Use:          "get-groups-apns-by-uuid",
 		Short:        "Gets the APNs configuration for an Organization Group",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{uuid}/apns",
@@ -714,7 +714,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "apns",
-		Use:          "patch-groups-id-apns",
+		Use:          "patch-groups-apns",
 		Short:        "Update the APNs Configuration for an Organization Group.",
 		Method:       "PATCH",
 		PathTemplate: "/system/groups/{id}/apns",
@@ -728,7 +728,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "apns",
-		Use:          "post-groups-id-apns",
+		Use:          "post-groups-apns",
 		Short:        "Method to Save the APNs Configuration for an Organization Group.",
 		Method:       "POST",
 		PathTemplate: "/system/groups/{id}/apns",
@@ -742,7 +742,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "app-content",
-		Use:          "get-groups-ogid-storage",
+		Use:          "get-groups-storage",
 		Short:        "Fetches Application and Content storage informations for Organization Group that is of type Customer.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{ogid}/storage",
@@ -754,7 +754,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "approvals",
-		Use:          "get-governance-approval-requests-approvalrequestuuid",
+		Use:          "get-governance-approval-requests",
 		Short:        "Load approval request",
 		Method:       "GET",
 		PathTemplate: "/system/governance/approval-requests/{approvalRequestUuid}",
@@ -777,7 +777,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "approvals",
-		Use:          "post-governance-approval-requests-approvalrequestuuid-decision",
+		Use:          "post-governance-approval-requests-decision",
 		Short:        "Approve or reject for this approval request",
 		Method:       "POST",
 		PathTemplate: "/system/governance/approval-requests/{approvalRequestUuid}/decision",
@@ -791,7 +791,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "approvals",
-		Use:          "post-governance-approval-requests-approvalrequestuuid-gates-activate",
+		Use:          "post-governance-approval-requests-gates-activate",
 		Short:        "Activate one or more gates on a pending request",
 		Method:       "POST",
 		PathTemplate: "/system/governance/approval-requests/{approvalRequestUuid}/gates/activate",
@@ -860,7 +860,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "assist-configuration",
-		Use:          "delete-remote-management-organization-groups-organizationgroupuuid-configurations",
+		Use:          "delete-remote-management-organization-groups-configurations",
 		Short:        "Delete assist configurations for a given smart group.",
 		Method:       "DELETE",
 		PathTemplate: "/system/remote-management/organization-groups/{organizationGroupUuid}/configurations",
@@ -873,7 +873,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "assist-configuration",
-		Use:          "get-remote-management-organization-groups-organizationgroupuuid-configurations",
+		Use:          "get-remote-management-organization-groups-configurations",
 		Short:        "Gets configurations for an organization group.",
 		Method:       "GET",
 		PathTemplate: "/system/remote-management/organization-groups/{organizationGroupUuid}/configurations",
@@ -887,7 +887,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "assist-configuration",
-		Use:          "put-remote-management-organization-groups-organizationgroupuuid-configurations",
+		Use:          "put-remote-management-organization-groups-configurations",
 		Short:        "Create new or update configurations for a given smart group.",
 		Method:       "PUT",
 		PathTemplate: "/system/remote-management/organization-groups/{organizationGroupUuid}/configurations",
@@ -903,7 +903,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "cloud-connector",
-		Use:          "delete-groups-organizationgroupuuid-cloud-connectors-connectoruuid",
+		Use:          "delete-groups-cloud-connectors",
 		Short:        "Deletes a persisted AirWatch Cloud Connector (ACC) instance snapshot for the specified organization group and ACC channe",
 		Method:       "DELETE",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/cloud-connectors/{connectorUuid}",
@@ -916,7 +916,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "cloud-connector",
-		Use:          "get-groups-organizationgroupuuid-cloud-connector-connection-status",
+		Use:          "get-groups-cloud-connector-connection-status",
 		Short:        "Returns the connection status for the AirWatch Cloud Connector configured for the given organization group.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/cloud-connector/connection-status",
@@ -928,7 +928,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "cloud-connector",
-		Use:          "get-groups-organizationgroupuuid-cloud-connectors",
+		Use:          "get-groups-cloud-connectors-by-organizationgroupuuid",
 		Short:        "Retrieves a paginated list of AirWatch Cloud Connector (ACC) instances for the specified organization group.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/cloud-connectors",
@@ -940,7 +940,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "cloud-connector",
-		Use:          "get-groups-organizationgroupuuid-cloud-connectors-connectoruuid",
+		Use:          "get-groups-cloud-connectors-by-organizationgroupuuid-connectoruuid",
 		Short:        "Retrieves detailed information about a specific AirWatch Cloud Connector (ACC) instance.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/cloud-connectors/{connectorUuid}",
@@ -953,7 +953,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "cloud-connector",
-		Use:          "post-groups-organizationgroupuuid-cloud-connector-acc-logs",
+		Use:          "post-groups-cloud-connector-acc-logs",
 		Short:        "POST /system/groups/{organizationGroupUuid}/cloud-connector/acc-logs",
 		Method:       "POST",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/cloud-connector/acc-logs",
@@ -967,7 +967,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "cloud-connector",
-		Use:          "post-groups-organizationgroupuuid-cloud-connectors",
+		Use:          "post-groups-cloud-connectors",
 		Short:        "Reloads all AirWatch Cloud Connector instances for the given organization group.",
 		Method:       "POST",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/cloud-connectors",
@@ -980,7 +980,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "cloud-connector",
-		Use:          "post-groups-organizationgroupuuid-cloud-connectors-connectoruuid-test-connection",
+		Use:          "post-groups-cloud-connectors-test-connection",
 		Short:        "Tests the connectivity status of a specific AirWatch Cloud Connector (ACC) instance.",
 		Method:       "POST",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/cloud-connectors/{connectorUuid}/test-connection",
@@ -1019,19 +1019,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "custom-gateway-settings",
-		Use:          "get-keys-keyuuid",
-		Short:        "Gets Details of a Key",
-		Method:       "GET",
-		PathTemplate: "/system/custom-gateway-settings/keys/{keyUuid}",
-		Accept:       "application/json;version=1",
-		Params: []api.ParamSpec{
-			{Name: "keyUuid", Flag: "keyuuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Custom Gateway Settings Key Guid(Required)"},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "custom-gateway-settings",
-		Use:          "get-modulename-configuration-configurationuuid",
+		Use:          "get-configuration",
 		Short:        "Gets the Custom Gateway Settings for ContentGateway,Tunnel and MEM",
 		Method:       "GET",
 		PathTemplate: "/system/custom-gateway-settings/{moduleName}/configuration/{configurationUuid}",
@@ -1044,7 +1032,19 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "custom-gateway-settings",
-		Use:          "get-modulename-keys",
+		Use:          "get-keys-by-keyuuid",
+		Short:        "Gets Details of a Key",
+		Method:       "GET",
+		PathTemplate: "/system/custom-gateway-settings/keys/{keyUuid}",
+		Accept:       "application/json;version=1",
+		Params: []api.ParamSpec{
+			{Name: "keyUuid", Flag: "keyuuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Custom Gateway Settings Key Guid(Required)"},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "custom-gateway-settings",
+		Use:          "get-keys-by-modulename",
 		Short:        "Gets All the predefined keys for the module with its validation details",
 		Method:       "GET",
 		PathTemplate: "/system/custom-gateway-settings/{moduleName}/keys",
@@ -1056,7 +1056,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "custom-gateway-settings",
-		Use:          "post-modulename-configuration-configurationuuid",
+		Use:          "post-configuration",
 		Short:        "Bulk Add or update or Delete  Custom Gateway Settings",
 		Method:       "POST",
 		PathTemplate: "/system/custom-gateway-settings/{moduleName}/configuration/{configurationUuid}",
@@ -1137,7 +1137,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "device-registration",
-		Use:          "post-users-id-registerdevice",
+		Use:          "post-users-registerdevice",
 		Short:        "Register a device to enrollment user.",
 		Method:       "POST",
 		PathTemplate: "/system/users/{id}/registerdevice",
@@ -1167,7 +1167,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "device-wipes",
-		Use:          "get-groups-organizationgroupuuid-device-wipe-lock",
+		Use:          "get-groups-device-wipe-lock",
 		Short:        "Gets the state of the wipe lock.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/device-wipe-lock",
@@ -1179,7 +1179,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "device-wipes",
-		Use:          "get-groups-organizationgroupuuid-device-wipes",
+		Use:          "get-groups-device-wipes",
 		Short:        "Gets the list of device wipe events for the specified organization group.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/device-wipes",
@@ -1202,7 +1202,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "device-wipes",
-		Use:          "post-groups-organizationgroupuuid-device-wipes",
+		Use:          "post-groups-device-wipes",
 		Short:        "Performs the specified action on the selected wipe actions.",
 		Method:       "POST",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/device-wipes",
@@ -1217,7 +1217,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "device-wipes",
-		Use:          "post-groups-organizationgroupuuid-device-wipes-reports",
+		Use:          "post-groups-device-wipes-reports",
 		Short:        "Creates the report for device wipe log.",
 		Method:       "POST",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/device-wipes/reports",
@@ -1231,7 +1231,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "device-wipes",
-		Use:          "put-groups-organizationgroupuuid-device-wipe-lock",
+		Use:          "put-groups-device-wipe-lock",
 		Short:        "Resets the wipe lock to allow scheduled wipe actions to proceed.",
 		Method:       "PUT",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/device-wipe-lock",
@@ -1243,7 +1243,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "digital-employee-experience-management",
-		Use:          "delete-groups-groupuuid-deem-configurations-configurationuuid",
+		Use:          "delete-groups-deem-configurations",
 		Short:        "Deletes DEEM configuration.",
 		Method:       "DELETE",
 		PathTemplate: "/system/groups/{groupUuid}/deem/configurations/{configurationUuid}",
@@ -1256,7 +1256,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "digital-employee-experience-management",
-		Use:          "get-groups-groupuuid-deem-configurations",
+		Use:          "get-groups-deem-configurations",
 		Short:        "Loads DEEM configurations based on query parameter for provided organization group.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{groupUuid}/deem/configurations",
@@ -1270,7 +1270,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "digital-employee-experience-management",
-		Use:          "put-groups-groupuuid-deem-configurations",
+		Use:          "put-groups-deem-configurations",
 		Short:        "Creates and Updates deem configuration defined by admin.",
 		Method:       "PUT",
 		PathTemplate: "/system/groups/{groupUuid}/deem/configurations",
@@ -1284,7 +1284,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "enable-dropship-provisioning",
-		Use:          "get-groups-uuid-dropship-provisioning",
+		Use:          "get-groups-dropship-provisioning",
 		Short:        "Gets dropship provisioning details of a given organization group UUID.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{uuid}/dropship-provisioning",
@@ -1296,7 +1296,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "enable-dropship-provisioning",
-		Use:          "post-groups-uuid-dropship-provisioning",
+		Use:          "post-groups-dropship-provisioning",
 		Short:        "Enable a dropship provisioning for given organization groups",
 		Method:       "POST",
 		PathTemplate: "/system/groups/{uuid}/dropship-provisioning",
@@ -1310,7 +1310,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "enrollment-custom-attributes",
-		Use:          "post-users-registereddevices-assetnumber-assetnumber-createcustomattributes",
+		Use:          "post-users-registereddevices-assetnumber-createcustomattributes",
 		Short:        "Creates multiple new device custom attributes for a registered device.",
 		Method:       "POST",
 		PathTemplate: "/system/users/registereddevices/assetnumber/{assetnumber}/createcustomattributes",
@@ -1324,7 +1324,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "enrollment-custom-attributes",
-		Use:          "post-users-registereddevices-assetnumber-assetnumber-deletecustomattributes",
+		Use:          "post-users-registereddevices-assetnumber-deletecustomattributes",
 		Short:        "Deletes multiple device custom attribute values for a registered device.",
 		Method:       "POST",
 		PathTemplate: "/system/users/registereddevices/assetnumber/{assetnumber}/deletecustomattributes",
@@ -1338,7 +1338,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "enrollment-custom-attributes",
-		Use:          "post-users-registereddevices-assetnumber-assetnumber-updatecustomattributes",
+		Use:          "post-users-registereddevices-assetnumber-updatecustomattributes",
 		Short:        "Updates multiple device custom attribute values for a registered device.",
 		Method:       "POST",
 		PathTemplate: "/system/users/registereddevices/assetnumber/{assetnumber}/updatecustomattributes",
@@ -1352,7 +1352,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "enrollment-custom-attributes",
-		Use:          "post-users-registereddevices-serialnumber-serialnumber-createcustomattributes",
+		Use:          "post-users-registereddevices-serialnumber-createcustomattributes",
 		Short:        "Creates multiple new device custom attributes for a registered device.",
 		Method:       "POST",
 		PathTemplate: "/system/users/registereddevices/serialnumber/{serialnumber}/createcustomattributes",
@@ -1366,7 +1366,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "enrollment-custom-attributes",
-		Use:          "post-users-registereddevices-serialnumber-serialnumber-deletecustomattributes",
+		Use:          "post-users-registereddevices-serialnumber-deletecustomattributes",
 		Short:        "Deletes multiple device custom attribute values for a registered device.",
 		Method:       "POST",
 		PathTemplate: "/system/users/registereddevices/serialnumber/{serialnumber}/deletecustomattributes",
@@ -1380,7 +1380,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "enrollment-custom-attributes",
-		Use:          "post-users-registereddevices-serialnumber-serialnumber-updatecustomattributes",
+		Use:          "post-users-registereddevices-serialnumber-updatecustomattributes",
 		Short:        "Updates multiple device custom attribute values for a registered device.",
 		Method:       "POST",
 		PathTemplate: "/system/users/registereddevices/serialnumber/{serialnumber}/updatecustomattributes",
@@ -1394,7 +1394,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "enrollment-customization-settings",
-		Use:          "get-groups-organizationgroupuuid-settings-enrollment-customization",
+		Use:          "get-groups-settings-enrollment-customization",
 		Short:        "Get Enrollment Customizations settings for the given Organization Group",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/settings/enrollment/customization",
@@ -1415,7 +1415,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "enrollment-restriction-policy",
-		Use:          "get-enrollment-restriction-policies-uuid",
+		Use:          "get-enrollment-restriction-policies-by-uuid",
 		Short:        "Gets Enrollment Restriction Policy details based on uuid.",
 		Method:       "GET",
 		PathTemplate: "/system/enrollment/restriction-policies/{uuid}",
@@ -1427,7 +1427,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "enrollment-restriction-policy",
-		Use:          "patch-enrollment-restriction-policies-enrollmentrestrictionpolicyuuid-organization-group-organizationgroupuuid",
+		Use:          "patch-enrollment-restriction-policies-organization-group",
 		Short:        "Assigns a list of usergroups to Enrollment Restriction policy",
 		Method:       "PATCH",
 		PathTemplate: "/system/enrollment/restriction-policies/{enrollmentRestrictionPolicyUuid}/organization-group/{organizationGroupUuid}",
@@ -1442,7 +1442,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "event-notifications",
-		Use:          "delete-id",
+		Use:          "delete-by-id",
 		Short:        "Deletes an Event Notification Rule identified by the Event Notification Id.",
 		Method:       "DELETE",
 		PathTemplate: "/system/eventnotifications/{id}",
@@ -1454,7 +1454,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "event-notifications",
-		Use:          "delete-uuid",
+		Use:          "delete-by-uuid",
 		Short:        "Deletes an Event Notification Rule identified by the Event Notification Id.",
 		Method:       "DELETE",
 		PathTemplate: "/system/eventnotifications/{uuid}",
@@ -1466,7 +1466,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "event-notifications",
-		Use:          "delete-v1-eventnotifications-id",
+		Use:          "delete-v1-eventnotifications",
 		Short:        "Deletes an Event Notification Rule identified by the Event Notification Id.",
 		Method:       "DELETE",
 		PathTemplate: "/system/eventnotifications/V1/eventnotifications/{id}",
@@ -1478,11 +1478,35 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "event-notifications",
-		Use:          "delete-v2-eventnotifications-uuid",
+		Use:          "delete-v2-eventnotifications",
 		Short:        "Deletes an Event Notification Rule identified by the Event Notification Id.",
 		Method:       "DELETE",
 		PathTemplate: "/system/eventnotifications/V2/eventnotifications/{uuid}",
 		Accept:       "application/json;version=1",
+		Params: []api.ParamSpec{
+			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "The Event Notification GUID."},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "event-notifications",
+		Use:          "get-by-id",
+		Short:        "Retrieves details of an Event Notification Rule identified by EventNotification Id.",
+		Method:       "GET",
+		PathTemplate: "/system/eventnotifications/{id}",
+		Accept:       "application/json;version=1",
+		Params: []api.ParamSpec{
+			{Name: "id", Flag: "id", Location: api.InPath, Type: api.TypeInt, Required: true, Description: "The Event Notification Id."},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "event-notifications",
+		Use:          "get-by-uuid",
+		Short:        "Retrieves details of an Event Notification Rule identified by EventNotification Id.",
+		Method:       "GET",
+		PathTemplate: "/system/eventnotifications/{uuid}",
+		Accept:       "application/json;version=2",
 		Params: []api.ParamSpec{
 			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "The Event Notification GUID."},
 		},
@@ -1499,18 +1523,6 @@ var uemSystemOps = []api.Operation{
 			{Name: "organizationgroupuuid", Flag: "organizationgroupuuid", Location: api.InQuery, Type: api.TypeString, Required: false, Description: "The OrganizationGroup Identifier."},
 			{Name: "page", Flag: "page", Location: api.InQuery, Type: api.TypeInt, Required: false, Description: "Page number."},
 			{Name: "pagesize", Flag: "pagesize", Location: api.InQuery, Type: api.TypeInt, Required: false, Description: "Number of Records per page."},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "event-notifications",
-		Use:          "get-id",
-		Short:        "Retrieves details of an Event Notification Rule identified by EventNotification Id.",
-		Method:       "GET",
-		PathTemplate: "/system/eventnotifications/{id}",
-		Accept:       "application/json;version=1",
-		Params: []api.ParamSpec{
-			{Name: "id", Flag: "id", Location: api.InPath, Type: api.TypeInt, Required: true, Description: "The Event Notification Id."},
 		},
 	},
 	{
@@ -1552,19 +1564,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "event-notifications",
-		Use:          "get-uuid",
-		Short:        "Retrieves details of an Event Notification Rule identified by EventNotification Id.",
-		Method:       "GET",
-		PathTemplate: "/system/eventnotifications/{uuid}",
-		Accept:       "application/json;version=2",
-		Params: []api.ParamSpec{
-			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "The Event Notification GUID."},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "event-notifications",
-		Use:          "get-v1-eventnotifications-id",
+		Use:          "get-v1-eventnotifications",
 		Short:        "Retrieves details of an Event Notification Rule identified by EventNotification Id.",
 		Method:       "GET",
 		PathTemplate: "/system/eventnotifications/V1/eventnotifications/{id}",
@@ -1589,6 +1589,18 @@ var uemSystemOps = []api.Operation{
 			{Name: "sortorder", Flag: "sortorder", Location: api.InQuery, Type: api.TypeString, Required: false, Description: "Sorting order. Values ASC or DESC. Defaults to ASC.."},
 			{Name: "status", Flag: "status", Location: api.InQuery, Type: api.TypeString, Required: false, Description: "The Event Notification status [Active, Inactive]."},
 			{Name: "targetname", Flag: "targetname", Location: api.InQuery, Type: api.TypeString, Required: false, Description: "The Target Name."},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "event-notifications",
+		Use:          "get-v2-eventnotifications",
+		Short:        "Retrieves details of an Event Notification Rule identified by EventNotification Id.",
+		Method:       "GET",
+		PathTemplate: "/system/eventnotifications/V2/eventnotifications/{uuid}",
+		Accept:       "application/json;version=1",
+		Params: []api.ParamSpec{
+			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "The Event Notification GUID."},
 		},
 	},
 	{
@@ -1621,18 +1633,6 @@ var uemSystemOps = []api.Operation{
 			{Name: "sortorder", Flag: "sortorder", Location: api.InQuery, Type: api.TypeString, Required: false, Description: "Sorting order. Values ASC or DESC. Defaults to ASC.."},
 			{Name: "status", Flag: "status", Location: api.InQuery, Type: api.TypeString, Required: false, Description: "The Event Notification status [Active, Inactive]."},
 			{Name: "targetname", Flag: "targetname", Location: api.InQuery, Type: api.TypeString, Required: false, Description: "The Target Name."},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "event-notifications",
-		Use:          "get-v2-eventnotifications-uuid",
-		Short:        "Retrieves details of an Event Notification Rule identified by EventNotification Id.",
-		Method:       "GET",
-		PathTemplate: "/system/eventnotifications/V2/eventnotifications/{uuid}",
-		Accept:       "application/json;version=1",
-		Params: []api.ParamSpec{
-			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "The Event Notification GUID."},
 		},
 	},
 	{
@@ -1682,7 +1682,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "event-notifications",
-		Use:          "put-id",
+		Use:          "put-by-id",
 		Short:        "Updates an Event Notification Rule identified by the Event Notification Id.",
 		Method:       "PUT",
 		PathTemplate: "/system/eventnotifications/{id}",
@@ -1696,7 +1696,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "event-notifications",
-		Use:          "put-uuid",
+		Use:          "put-by-uuid",
 		Short:        "Updates an Event Notification Rule identified by the Event Notification Id.",
 		Method:       "PUT",
 		PathTemplate: "/system/eventnotifications/{uuid}",
@@ -1710,7 +1710,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "event-notifications",
-		Use:          "put-v1-eventnotifications-id",
+		Use:          "put-v1-eventnotifications",
 		Short:        "Updates an Event Notification Rule identified by the Event Notification Id.",
 		Method:       "PUT",
 		PathTemplate: "/system/eventnotifications/V1/eventnotifications/{id}",
@@ -1724,7 +1724,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "event-notifications",
-		Use:          "put-v2-eventnotifications-uuid",
+		Use:          "put-v2-eventnotifications",
 		Short:        "Updates an Event Notification Rule identified by the Event Notification Id.",
 		Method:       "PUT",
 		PathTemplate: "/system/eventnotifications/V2/eventnotifications/{uuid}",
@@ -1738,7 +1738,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "exported-reports",
-		Use:          "get-groups-organizationgroupuuid-exported-reports",
+		Use:          "get-groups-exported-reports-by-organizationgroupuuid",
 		Short:        "Get List of all exported reports by admin.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/exported-reports",
@@ -1758,7 +1758,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "exported-reports",
-		Use:          "get-groups-organizationgroupuuid-exported-reports-reportuuid",
+		Use:          "get-groups-exported-reports-by-organizationgroupuuid-reportuuid",
 		Short:        "Get report status.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/exported-reports/{reportUuid}",
@@ -1771,7 +1771,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "exported-reports",
-		Use:          "post-groups-organizationgroupuuid-exported-reports",
+		Use:          "post-groups-exported-reports",
 		Short:        "Submit a bulk export job matching specified criteria.",
 		Method:       "POST",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/exported-reports",
@@ -1796,7 +1796,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "group-sync-actions",
-		Use:          "get-uuid",
+		Use:          "get",
 		Short:        "Get Group Acknowledgement",
 		Method:       "GET",
 		PathTemplate: "/system/GroupSyncActions/{uuid}",
@@ -1841,7 +1841,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "intelligence-eula",
-		Use:          "get-groups-organizationgroupuuid-intelligence-eula",
+		Use:          "get-groups-intelligence-eula",
 		Short:        "Gets EULA for Intelligence of given organization group.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/intelligence/eula",
@@ -1853,7 +1853,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "intelligence-eula",
-		Use:          "post-groups-organizationgroupuuid-intelligence-accept-eula",
+		Use:          "post-groups-intelligence-accept-eula",
 		Short:        "Accept intelligence EULA details.",
 		Method:       "POST",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/intelligence/accept-eula",
@@ -1878,7 +1878,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "lookup-fields",
-		Use:          "get-lookup-value-keys-organizationgroupuuid",
+		Use:          "get-lookup-value-keys-by-organizationgroupuuid",
 		Short:        "Retrieves lookup keys for a given organization group",
 		Method:       "GET",
 		PathTemplate: "/system/lookup-value/keys/{organizationGroupUuid}",
@@ -1891,7 +1891,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "lookup-fields",
-		Use:          "get-lookup-value-keys-organizationgroupuuid-lookupvaluetype",
+		Use:          "get-lookup-value-keys-by-organizationgroupuuid-lookupvaluetype",
 		Short:        "Retrieves lookup keys for a specified lookup field type.",
 		Method:       "GET",
 		PathTemplate: "/system/lookup-value/keys/{organizationGroupUuid}/{lookupValueType}",
@@ -1928,7 +1928,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "notifications",
-		Use:          "post-id",
+		Use:          "post",
 		Short:        "Dismiss a notification.",
 		Method:       "POST",
 		PathTemplate: "/system/notifications/{id}",
@@ -1940,7 +1940,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "operations",
-		Use:          "get-operationuuid",
+		Use:          "get",
 		Short:        "Retrieves status for an operation",
 		Method:       "GET",
 		PathTemplate: "/system/operations/{operationUuid}",
@@ -1963,7 +1963,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "organization-group-custom-attributes",
-		Use:          "get-groups-ogid-customattributes",
+		Use:          "get-groups-customattributes",
 		Short:        "Gets Custom Attribute Details.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{ogid}/customattributes",
@@ -1975,7 +1975,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "organization-group-directory-services",
-		Use:          "get-groups-organizationgroupuuid-directory-services-ldap-configurations",
+		Use:          "get-groups-directory-services-ldap-configurations",
 		Short:        "Loads LDAP configuration based on organization group UUID.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/directory-services/ldap-configurations",
@@ -1987,7 +1987,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "organization-group-directory-services",
-		Use:          "get-groups-organizationgroupuuid-directory-services-testconnection",
+		Use:          "get-groups-directory-services-testconnection",
 		Short:        "Gets LDAP sync connection status for an OG.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/directory-services/testconnection",
@@ -1999,7 +1999,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "organization-groups",
-		Use:          "delete-groups-id",
+		Use:          "delete-groups-by-id",
 		Short:        "Deletes the specified organization group.",
 		Method:       "DELETE",
 		PathTemplate: "/system/groups/{id}",
@@ -2011,13 +2011,61 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "organization-groups",
-		Use:          "delete-groups-uuid",
+		Use:          "delete-groups-by-uuid",
 		Short:        "Deletes the specified organization group.",
 		Method:       "DELETE",
 		PathTemplate: "/system/groups/{uuid}",
 		Accept:       "application/json;version=2",
 		Params: []api.ParamSpec{
 			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Identifier for an organization group on which operation is to be executed.(Required)"},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "organization-groups",
+		Use:          "get-groups-by-id",
+		Short:        "Retrieves information about the specified organization group.",
+		Method:       "GET",
+		PathTemplate: "/system/groups/{id}",
+		Accept:       "application/json;version=1",
+		Params: []api.ParamSpec{
+			{Name: "id", Flag: "id", Location: api.InPath, Type: api.TypeInt, Required: true, Description: "The OrganizationGroup Identifier."},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "organization-groups",
+		Use:          "get-groups-by-uuid-v2",
+		Short:        "Retrieves information about the specified organization group.",
+		Method:       "GET",
+		PathTemplate: "/system/groups/{uuid}",
+		Accept:       "application/json;version=2",
+		Params: []api.ParamSpec{
+			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Identifier for an organization group on which operation is to be executed.(Required)"},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "organization-groups",
+		Use:          "get-groups-by-uuid-v3",
+		Short:        "Retrieves information about the specified organization group.",
+		Method:       "GET",
+		PathTemplate: "/system/groups/{uuid}",
+		Accept:       "application/json;version=3",
+		Params: []api.ParamSpec{
+			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Identifier for an organization group on which operation is to be executed.(Required)."},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "organization-groups",
+		Use:          "get-groups-children",
+		Short:        "Provides a list of child organization groups of the specified organization group.",
+		Method:       "GET",
+		PathTemplate: "/system/groups/{id}/children",
+		Accept:       "application/json;version=1",
+		Params: []api.ParamSpec{
+			{Name: "id", Flag: "id", Location: api.InPath, Type: api.TypeInt, Required: true, Description: "The parent organization group ID."},
 		},
 	},
 	{
@@ -2039,31 +2087,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "organization-groups",
-		Use:          "get-groups-id",
-		Short:        "Retrieves information about the specified organization group.",
-		Method:       "GET",
-		PathTemplate: "/system/groups/{id}",
-		Accept:       "application/json;version=1",
-		Params: []api.ParamSpec{
-			{Name: "id", Flag: "id", Location: api.InPath, Type: api.TypeInt, Required: true, Description: "The OrganizationGroup Identifier."},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "organization-groups",
-		Use:          "get-groups-id-children",
-		Short:        "Provides a list of child organization groups of the specified organization group.",
-		Method:       "GET",
-		PathTemplate: "/system/groups/{id}/children",
-		Accept:       "application/json;version=1",
-		Params: []api.ParamSpec{
-			{Name: "id", Flag: "id", Location: api.InPath, Type: api.TypeInt, Required: true, Description: "The parent organization group ID."},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "organization-groups",
-		Use:          "get-groups-id-samplerates",
+		Use:          "get-groups-samplerates",
 		Short:        "Provides the device sample rates.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{id}/samplerates",
@@ -2112,31 +2136,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "organization-groups",
-		Use:          "get-groups-uuid-v2",
-		Short:        "Retrieves information about the specified organization group.",
-		Method:       "GET",
-		PathTemplate: "/system/groups/{uuid}",
-		Accept:       "application/json;version=2",
-		Params: []api.ParamSpec{
-			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Identifier for an organization group on which operation is to be executed.(Required)"},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "organization-groups",
-		Use:          "get-groups-uuid-v3",
-		Short:        "Retrieves information about the specified organization group.",
-		Method:       "GET",
-		PathTemplate: "/system/groups/{uuid}",
-		Accept:       "application/json;version=3",
-		Params: []api.ParamSpec{
-			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Identifier for an organization group on which operation is to be executed.(Required)."},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "organization-groups",
-		Use:          "post-groups-id",
+		Use:          "post-groups-by-id",
 		Short:        "Creates a new organization group.",
 		Method:       "POST",
 		PathTemplate: "/system/groups/{id}",
@@ -2150,7 +2150,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "organization-groups",
-		Use:          "post-groups-id-v2",
+		Use:          "post-groups-by-id-v2",
 		Short:        "Creates a new organization group.",
 		Method:       "POST",
 		PathTemplate: "/system/groups/{id}",
@@ -2164,7 +2164,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "organization-groups",
-		Use:          "post-groups-uuid",
+		Use:          "post-groups-by-uuid",
 		Short:        "Creates a new organization group.",
 		Method:       "POST",
 		PathTemplate: "/system/groups/{uuid}",
@@ -2178,7 +2178,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "organization-groups",
-		Use:          "put-groups-id",
+		Use:          "put-groups-by-id",
 		Short:        "Updates the metadata of the specified organization group.",
 		Method:       "PUT",
 		PathTemplate: "/system/groups/{id}",
@@ -2192,7 +2192,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "organization-groups",
-		Use:          "put-groups-uuid",
+		Use:          "put-groups-by-uuid",
 		Short:        "Updates the metadata of the specified organization group.",
 		Method:       "PUT",
 		PathTemplate: "/system/groups/{uuid}",
@@ -2206,7 +2206,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "policy",
-		Use:          "delete-governance-policies-policyuuid",
+		Use:          "delete-governance-policies",
 		Short:        "Delete governance policy",
 		Method:       "DELETE",
 		PathTemplate: "/system/governance/policies/{policyUuid}",
@@ -2233,7 +2233,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "policy",
-		Use:          "get-governance-policies-policyuuid",
+		Use:          "get-governance-policies-by-policyuuid",
 		Short:        "Get policy by identifier",
 		Method:       "GET",
 		PathTemplate: "/system/governance/policies/{policyUuid}",
@@ -2256,7 +2256,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "policy",
-		Use:          "put-governance-policies-policyuuid",
+		Use:          "put-governance-policies",
 		Short:        "Update governance policy",
 		Method:       "PUT",
 		PathTemplate: "/system/governance/policies/{policyUuid}",
@@ -2270,7 +2270,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "product-licenses",
-		Use:          "get-groups-organizationgroupuuid-licenses",
+		Use:          "get-groups-licenses",
 		Short:        "Returns the list of product licenses associated with the given organization group.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{organizationGroupUuid}/licenses",
@@ -2296,7 +2296,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "product-monitor",
-		Use:          "get-products-uuid-deploymentstatus",
+		Use:          "get-products-deploymentstatus",
 		Short:        "Gets the deployment status of the specified app or profile on various devices",
 		Method:       "GET",
 		PathTemplate: "/system/productmonitor/products/{uuid}/deploymentstatus",
@@ -2323,7 +2323,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "rest-api-settings",
-		Use:          "get-v2-groups-organizationgroupuuid-api-keys",
+		Use:          "get-v2-groups-api-keys",
 		Short:        "Gets services and corresponding tenant keys for specified organization group",
 		Method:       "GET",
 		PathTemplate: "/system/v2/groups/{organizationGroupUuid}/api-keys",
@@ -2353,7 +2353,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "scim-v2-groups",
-		Use:          "get-scim-v2-groups-uuid",
+		Use:          "get-scim-v2-groups-by-uuid",
 		Short:        "Get the group details by UUID",
 		Method:       "GET",
 		PathTemplate: "/system/scim/v2/Groups/{uuid}",
@@ -2365,7 +2365,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "scim-v2-groups",
-		Use:          "patch-scim-v2-groups-uuid",
+		Use:          "patch-scim-v2-groups",
 		Short:        "Operations on groups.",
 		Method:       "PATCH",
 		PathTemplate: "/system/scim/v2/Groups/{uuid}",
@@ -2410,7 +2410,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "scim-v2-users",
-		Use:          "get-scim-v2-users-uuid",
+		Use:          "get-scim-v2-users",
 		Short:        "Get a user by UUID",
 		Method:       "GET",
 		PathTemplate: "/system/scim/v2/Users/{uuid}",
@@ -2422,7 +2422,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "ssl-pinning",
-		Use:          "delete-pinnedhost-hostguid",
+		Use:          "delete-pinnedhost",
 		Short:        "Query for pinned hosts by UDID.",
 		Method:       "DELETE",
 		PathTemplate: "/system/sslpinning/pinnedhost/{hostGuid}",
@@ -2447,7 +2447,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "ssl-pinning",
-		Use:          "patch-pinnedhost-hostguid",
+		Use:          "patch-pinnedhost",
 		Short:        "Update a specific pinned host.",
 		Method:       "PATCH",
 		PathTemplate: "/system/sslpinning/pinnedhost/{hostGuid}",
@@ -2461,7 +2461,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "ssl-pinning",
-		Use:          "post-disable-organizationgroupid",
+		Use:          "post-disable",
 		Short:        "Disable SSL Pinning at an Organization Group.",
 		Method:       "POST",
 		PathTemplate: "/system/sslpinning/disable/{organizationgroupid}",
@@ -2473,7 +2473,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "ssl-pinning",
-		Use:          "post-disablepin-hostguid-organizationgroupid",
+		Use:          "post-disablepin",
 		Short:        "Disable a pinned relationship between host and cert.",
 		Method:       "POST",
 		PathTemplate: "/system/sslpinning/disablepin/{hostGuid}/{organizationgroupid}",
@@ -2486,7 +2486,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "ssl-pinning",
-		Use:          "post-enable-organizationgroupid",
+		Use:          "post-enable",
 		Short:        "Enable SSL Pinning at an Organization Group.",
 		Method:       "POST",
 		PathTemplate: "/system/sslpinning/enable/{organizationgroupid}",
@@ -2498,7 +2498,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "ssl-pinning",
-		Use:          "post-enablepin-hostguid-organizationgroupid",
+		Use:          "post-enablepin",
 		Short:        "Enable a pinned relationship between host and cert.",
 		Method:       "POST",
 		PathTemplate: "/system/sslpinning/enablepin/{hostGuid}/{organizationgroupid}",
@@ -2533,7 +2533,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "ssl-pinning",
-		Use:          "post-syncwithautodiscovery-organizationgroupid",
+		Use:          "post-syncwithautodiscovery",
 		Short:        "Synchronize Pins with Auto Discovery at an Organization Group.",
 		Method:       "POST",
 		PathTemplate: "/system/sslpinning/syncwithautodiscovery/{organizationgroupid}",
@@ -2556,7 +2556,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "tags",
-		Use:          "delete-groups-ogid-tags-tagid",
+		Use:          "delete-groups-tags",
 		Short:        "Deletes a tag for the specified organization group. <br />Tag is a custom identifier that can be associated to a device(",
 		Method:       "DELETE",
 		PathTemplate: "/system/groups/{ogid}/tags/{tagid}",
@@ -2569,7 +2569,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "tags",
-		Use:          "get-groups-id-tags",
+		Use:          "get-groups-tags-by-id",
 		Short:        "Retrieves the tags for the specified organization group.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{id}/tags",
@@ -2581,7 +2581,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "tags",
-		Use:          "get-groups-ogid-tags-tagid",
+		Use:          "get-groups-tags-by-ogid-tagid",
 		Short:        "Retrieves the tag details for a given tag in an organization group.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{ogid}/tags/{tagid}",
@@ -2594,7 +2594,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "tags",
-		Use:          "post-groups-id-addtag",
+		Use:          "post-groups-addtag",
 		Short:        "Retrieves a particular tag for the specified organization group.",
 		Method:       "POST",
 		PathTemplate: "/system/groups/{id}/addTag",
@@ -2608,7 +2608,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "tags",
-		Use:          "post-groups-ogid-tags-tagid-update",
+		Use:          "post-groups-tags-update",
 		Short:        "Updates a tag for the specified organization group.",
 		Method:       "POST",
 		PathTemplate: "/system/groups/{ogid}/tags/{tagid}/update",
@@ -2623,7 +2623,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "tenant-storage-settings",
-		Use:          "get-groups-oguuid-settings-agent-storage",
+		Use:          "get-groups-settings-agent-storage",
 		Short:        "Retrieves the tenant storage configuration details.",
 		Method:       "GET",
 		PathTemplate: "/system/groups/{ogUuid}/settings/agent/storage",
@@ -2635,7 +2635,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "user",
-		Use:          "delete-users-id-delete",
+		Use:          "delete-users-delete",
 		Short:        "Delete the enrollment user.",
 		Method:       "DELETE",
 		PathTemplate: "/system/users/{id}/delete",
@@ -2659,7 +2659,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "user",
-		Use:          "get-users-id",
+		Use:          "get-users-by-id",
 		Short:        "Get the enrollment user.",
 		Method:       "GET",
 		PathTemplate: "/system/users/{id}",
@@ -2704,6 +2704,18 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "user",
+		Use:          "post-users-activate-by-id",
+		Short:        "Activate the enrollment user.",
+		Method:       "POST",
+		PathTemplate: "/system/users/{id}/activate",
+		Accept:       "application/json;version=1",
+		Params: []api.ParamSpec{
+			{Name: "id", Flag: "id", Location: api.InPath, Type: api.TypeInt, Required: true, Description: "The enrollment user id (Required)."},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "user",
 		Use:          "post-users-adduser",
 		Short:        "Create a new enrollment user.",
 		Method:       "POST",
@@ -2711,6 +2723,19 @@ var uemSystemOps = []api.Operation{
 		Accept:       "application/json;version=1",
 		ContentType:  "application/json",
 		HasBody:      true,
+	},
+	{
+		Group:        "system",
+		Subgroup:     "user",
+		Use:          "post-users-changelocationgroup",
+		Short:        "Change the organization group of the enrollment user.",
+		Method:       "POST",
+		PathTemplate: "/system/users/{id}/changelocationgroup",
+		Accept:       "application/json;version=1",
+		Params: []api.ParamSpec{
+			{Name: "id", Flag: "id", Location: api.InPath, Type: api.TypeInt, Required: true, Description: "The enrollment user id (Required)."},
+			{Name: "targetLG", Flag: "targetlg", Location: api.InQuery, Type: api.TypeInt, Required: true, Description: "The new enrollment user organization group id (Required)."},
+		},
 	},
 	{
 		Group:        "system",
@@ -2726,43 +2751,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "user",
-		Use:          "post-users-delete",
-		Short:        "Delete a list of enrollment users.",
-		Method:       "POST",
-		PathTemplate: "/system/users/delete",
-		Accept:       "application/json;version=1",
-		ContentType:  "application/json",
-		HasBody:      true,
-	},
-	{
-		Group:        "system",
-		Subgroup:     "user",
-		Use:          "post-users-id-activate",
-		Short:        "Activate the enrollment user.",
-		Method:       "POST",
-		PathTemplate: "/system/users/{id}/activate",
-		Accept:       "application/json;version=1",
-		Params: []api.ParamSpec{
-			{Name: "id", Flag: "id", Location: api.InPath, Type: api.TypeInt, Required: true, Description: "The enrollment user id (Required)."},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "user",
-		Use:          "post-users-id-changelocationgroup",
-		Short:        "Change the organization group of the enrollment user.",
-		Method:       "POST",
-		PathTemplate: "/system/users/{id}/changelocationgroup",
-		Accept:       "application/json;version=1",
-		Params: []api.ParamSpec{
-			{Name: "id", Flag: "id", Location: api.InPath, Type: api.TypeInt, Required: true, Description: "The enrollment user id (Required)."},
-			{Name: "targetLG", Flag: "targetlg", Location: api.InQuery, Type: api.TypeInt, Required: true, Description: "The new enrollment user organization group id (Required)."},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "user",
-		Use:          "post-users-id-deactivate",
+		Use:          "post-users-deactivate-by-id",
 		Short:        "Deactivate the enrollment user.",
 		Method:       "POST",
 		PathTemplate: "/system/users/{id}/deactivate",
@@ -2774,7 +2763,18 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "user",
-		Use:          "post-users-id-update",
+		Use:          "post-users-delete",
+		Short:        "Delete a list of enrollment users.",
+		Method:       "POST",
+		PathTemplate: "/system/users/delete",
+		Accept:       "application/json;version=1",
+		ContentType:  "application/json",
+		HasBody:      true,
+	},
+	{
+		Group:        "system",
+		Subgroup:     "user",
+		Use:          "post-users-update",
 		Short:        "Update the enrollment user.",
 		Method:       "POST",
 		PathTemplate: "/system/users/{id}/update",
@@ -2788,7 +2788,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "user",
-		Use:          "post-users-id-uploadsmimecerts",
+		Use:          "post-users-uploadsmimecerts",
 		Short:        "Upload MIME Certificates for the enrollment user.",
 		Method:       "POST",
 		PathTemplate: "/system/users/{id}/uploadsmimecerts",
@@ -2802,7 +2802,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "user-groups",
-		Use:          "delete-usergroupid-delete",
+		Use:          "delete-delete",
 		Short:        "Delete custom User Group.",
 		Method:       "DELETE",
 		PathTemplate: "/system/usergroups/{usergroupid}/delete",
@@ -2851,7 +2851,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "user-groups",
-		Use:          "get-usergroupid-users",
+		Use:          "get-users",
 		Short:        "Retrieves list of users from provided custom user group id.",
 		Method:       "GET",
 		PathTemplate: "/system/usergroups/{usergroupid}/users",
@@ -2876,7 +2876,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "user-groups",
-		Use:          "post-usergroupid-user-enrollmentuserid-addusertogroup",
+		Use:          "post-user-addusertogroup",
 		Short:        "Adds the user to custom User Group.",
 		Method:       "POST",
 		PathTemplate: "/system/usergroups/{usergroupid}/user/{enrollmentuserid}/addusertogroup",
@@ -2889,7 +2889,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "user-groups",
-		Use:          "post-usergroupid-user-enrollmentuserid-removeuserfromgroup",
+		Use:          "post-user-removeuserfromgroup",
 		Short:        "Removes the user from custom User Group.",
 		Method:       "POST",
 		PathTemplate: "/system/usergroups/{usergroupid}/user/{enrollmentuserid}/removeuserfromgroup",
@@ -2902,7 +2902,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "user-groups-actions",
-		Use:          "delete-user-groups-usergroupuuid-actions-delete",
+		Use:          "delete-user-groups-actions-delete",
 		Short:        "Delete Enrollment User Group.",
 		Method:       "DELETE",
 		PathTemplate: "/system/user-groups/{userGroupUuid}/actions/delete",
@@ -2914,7 +2914,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "user-groups-actions",
-		Use:          "get-user-groups-usergroupuuid-actions-changes",
+		Use:          "get-user-groups-actions-changes",
 		Short:        "Get a list of enrollment user group merge changes.",
 		Method:       "GET",
 		PathTemplate: "/system/user-groups/{userGroupUuid}/actions/changes",
@@ -2929,7 +2929,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "user-groups-actions",
-		Use:          "get-user-groups-usergroupuuid-members",
+		Use:          "get-user-groups-members",
 		Short:        "Get members of the enrollment user group.",
 		Method:       "GET",
 		PathTemplate: "/system/user-groups/{userGroupUuid}/members",
@@ -2943,7 +2943,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "user-groups-actions",
-		Use:          "patch-user-groups-usergroupuuid-actions-update",
+		Use:          "patch-user-groups-actions-update",
 		Short:        "Update Enrollment User Group.",
 		Method:       "PATCH",
 		PathTemplate: "/system/user-groups/{userGroupUuid}/actions/update",
@@ -2968,7 +2968,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "user-groups-actions",
-		Use:          "post-user-groups-usergroupuuid-actions-add-missing-users",
+		Use:          "post-user-groups-actions-add-missing-users",
 		Short:        "Enrollment user group add-missing-users action.",
 		Method:       "POST",
 		PathTemplate: "/system/user-groups/{userGroupUuid}/actions/add-missing-users",
@@ -2980,7 +2980,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "user-groups-actions",
-		Use:          "post-user-groups-usergroupuuid-actions-merge",
+		Use:          "post-user-groups-actions-merge",
 		Short:        "Enrollment user group merge action.",
 		Method:       "POST",
 		PathTemplate: "/system/user-groups/{userGroupUuid}/actions/merge",
@@ -2992,7 +2992,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "user-groups-actions",
-		Use:          "post-user-groups-usergroupuuid-actions-sync",
+		Use:          "post-user-groups-actions-sync",
 		Short:        "Enrollment user group sync action.",
 		Method:       "POST",
 		PathTemplate: "/system/user-groups/{userGroupUuid}/actions/sync",
@@ -3004,7 +3004,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "user-groups-actions",
-		Use:          "post-user-groups-usergroupuuid-add-users",
+		Use:          "post-user-groups-add-users",
 		Short:        "Bulk add users to a custom user group via batch processing.",
 		Method:       "POST",
 		PathTemplate: "/system/user-groups/{userGroupUuid}/add-users",
@@ -3018,7 +3018,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "user-groups-actions",
-		Use:          "post-user-groups-usergroupuuid-remove-users",
+		Use:          "post-user-groups-remove-users",
 		Short:        "Bulk remove users from a custom user group via batch processing.",
 		Method:       "POST",
 		PathTemplate: "/system/user-groups/{userGroupUuid}/remove-users",
@@ -3032,9 +3032,21 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "users",
-		Use:          "delete-uuid",
+		Use:          "delete",
 		Short:        "Delete an enrollment user by UUID",
 		Method:       "DELETE",
+		PathTemplate: "/system/users/{uuid}",
+		Accept:       "application/json;version=2",
+		Params: []api.ParamSpec{
+			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Identifier of an enrollment user(Required)."},
+		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "users",
+		Use:          "get",
+		Short:        "Read an enrollment user by UUID",
+		Method:       "GET",
 		PathTemplate: "/system/users/{uuid}",
 		Accept:       "application/json;version=2",
 		Params: []api.ParamSpec{
@@ -3093,18 +3105,6 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "users",
-		Use:          "get-uuid",
-		Short:        "Read an enrollment user by UUID",
-		Method:       "GET",
-		PathTemplate: "/system/users/{uuid}",
-		Accept:       "application/json;version=2",
-		Params: []api.ParamSpec{
-			{Name: "uuid", Flag: "uuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Identifier of an enrollment user(Required)."},
-		},
-	},
-	{
-		Group:        "system",
-		Subgroup:     "users",
 		Use:          "post-v2",
 		Short:        "Create an enrollment user",
 		Method:       "POST",
@@ -3127,7 +3127,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "users",
-		Use:          "put-uuid",
+		Use:          "put",
 		Short:        "Update an enrollment user by UUID",
 		Method:       "PUT",
 		PathTemplate: "/system/users/{uuid}",
@@ -3159,7 +3159,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "users-batches",
-		Use:          "get-users-batches-userbatchuuid-details",
+		Use:          "get-users-batches-details",
 		Short:        "List of users batch details.",
 		Method:       "GET",
 		PathTemplate: "/system/users/batches/{userBatchUuid}/details",
@@ -3177,7 +3177,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "users-batches",
-		Use:          "patch-users-batches-userbatchid",
+		Use:          "patch-users-batches",
 		Short:        "Update Users Batch.",
 		Method:       "PATCH",
 		PathTemplate: "/system/users/batches/{userBatchId}",
@@ -3206,18 +3206,7 @@ var uemSystemOps = []api.Operation{
 	{
 		Group:        "system",
 		Subgroup:     "users-batches",
-		Use:          "post-users-batches-report",
-		Short:        "Generate report of users batch details.",
-		Method:       "POST",
-		PathTemplate: "/system/users/batches/report",
-		Accept:       "application/json;version=1",
-		ContentType:  "application/json",
-		HasBody:      true,
-	},
-	{
-		Group:        "system",
-		Subgroup:     "users-batches",
-		Use:          "post-users-batches-userbatchuuid-details-report",
+		Use:          "post-users-batches-details-report",
 		Short:        "Generate user batch details Report.",
 		Method:       "POST",
 		PathTemplate: "/system/users/batches/{userBatchUuid}/details/report",
@@ -3227,5 +3216,16 @@ var uemSystemOps = []api.Operation{
 		Params: []api.ParamSpec{
 			{Name: "userBatchUuid", Flag: "userbatchuuid", Location: api.InPath, Type: api.TypeString, Required: true, Description: "Unique identifier of user batch.(Required)."},
 		},
+	},
+	{
+		Group:        "system",
+		Subgroup:     "users-batches",
+		Use:          "post-users-batches-report",
+		Short:        "Generate report of users batch details.",
+		Method:       "POST",
+		PathTemplate: "/system/users/batches/report",
+		Accept:       "application/json;version=1",
+		ContentType:  "application/json",
+		HasBody:      true,
 	},
 }

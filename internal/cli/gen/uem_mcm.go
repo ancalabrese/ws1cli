@@ -8,7 +8,7 @@ var uemMcmOps = []api.Operation{
 	{
 		Group:        "mcm",
 		Subgroup:     "aw-content",
-		Use:          "get-v2-awcontents-status-contentuuid",
+		Use:          "get-v2-awcontents-status",
 		Short:        "Get content status counts.",
 		Method:       "GET",
 		PathTemplate: "/mcm/V2/awcontents/status/{contentUuid}",
@@ -31,7 +31,7 @@ var uemMcmOps = []api.Operation{
 	{
 		Group:        "mcm",
 		Subgroup:     "aw-contents",
-		Use:          "delete-id",
+		Use:          "delete",
 		Short:        "Delete a Managed content.",
 		Method:       "DELETE",
 		PathTemplate: "/mcm/awcontents/{id}",
@@ -64,7 +64,7 @@ var uemMcmOps = []api.Operation{
 	{
 		Group:        "mcm",
 		Subgroup:     "aw-contents",
-		Use:          "get-id",
+		Use:          "get-by-id",
 		Short:        "Download a Managed content.",
 		Method:       "GET",
 		PathTemplate: "/mcm/awcontents/{id}",
@@ -76,7 +76,7 @@ var uemMcmOps = []api.Operation{
 	{
 		Group:        "mcm",
 		Subgroup:     "aw-contents",
-		Use:          "get-id-info",
+		Use:          "get-info",
 		Short:        "Get metadata for a Managed content.",
 		Method:       "GET",
 		PathTemplate: "/mcm/awcontents/{id}/info",
@@ -104,7 +104,7 @@ var uemMcmOps = []api.Operation{
 	{
 		Group:        "mcm",
 		Subgroup:     "aw-contents",
-		Use:          "put-id-info",
+		Use:          "put-info",
 		Short:        "Update metadata for a Managed content.",
 		Method:       "PUT",
 		PathTemplate: "/mcm/awcontents/{id}/info",
@@ -118,7 +118,7 @@ var uemMcmOps = []api.Operation{
 	{
 		Group:        "mcm",
 		Subgroup:     "category",
-		Use:          "delete-categories-id",
+		Use:          "delete-categories",
 		Short:        "Endpoint to delete a category specified by the Id.",
 		Method:       "DELETE",
 		PathTemplate: "/mcm/categories/{id}",
@@ -154,7 +154,7 @@ var uemMcmOps = []api.Operation{
 	{
 		Group:        "mcm",
 		Subgroup:     "category",
-		Use:          "put-categories-id",
+		Use:          "put-categories",
 		Short:        "Update the category metadata.",
 		Method:       "PUT",
 		PathTemplate: "/mcm/categories/{id}",
@@ -168,7 +168,7 @@ var uemMcmOps = []api.Operation{
 	{
 		Group:        "mcm",
 		Subgroup:     "content-gateway",
-		Use:          "delete-v2-groups-contentgateway-contentgatewayconfigurationuuid",
+		Use:          "delete-v2-groups-contentgateway",
 		Short:        "Deletes a Content Gateway configuration.",
 		Method:       "DELETE",
 		PathTemplate: "/mcm/V2/groups/contentgateway/{contentGatewayConfigurationUuid}",
@@ -192,7 +192,7 @@ var uemMcmOps = []api.Operation{
 	{
 		Group:        "mcm",
 		Subgroup:     "content-gateway",
-		Use:          "get-v2-groups-groupid-contentgateway",
+		Use:          "get-v2-groups-contentgateway",
 		Short:        "Gets the content gateway configurations",
 		Method:       "GET",
 		PathTemplate: "/mcm/V2/groups/{groupId}/contentgateway",
@@ -204,7 +204,7 @@ var uemMcmOps = []api.Operation{
 	{
 		Group:        "mcm",
 		Subgroup:     "content-gateway",
-		Use:          "get-v3-groups-content-gateway-organization-group-organizationgroupuuid",
+		Use:          "get-v3-groups-content-gateway-organization-group",
 		Short:        "Gets all content gateway configurations of provider Organization Group.",
 		Method:       "GET",
 		PathTemplate: "/mcm/V3/groups/content-gateway/organization-group/{organizationGroupUuid}",
@@ -238,7 +238,7 @@ var uemMcmOps = []api.Operation{
 	{
 		Group:        "mcm",
 		Subgroup:     "content-gateway",
-		Use:          "post-v2-groups-contentgateway-contentgatewayconfigurationuuid",
+		Use:          "post-v2-groups-contentgateway-by-contentgatewayconfigurationuuid",
 		Short:        "gets the content gateway configurations and the certificate details",
 		Method:       "POST",
 		PathTemplate: "/mcm/V2/groups/contentgateway/{contentGatewayConfigurationUuid}",
@@ -263,7 +263,7 @@ var uemMcmOps = []api.Operation{
 	{
 		Group:        "mcm",
 		Subgroup:     "content-gateway",
-		Use:          "post-v2-groups-customsettings-contentgateway-contentgatewayconfigurationid",
+		Use:          "post-v2-groups-customsettings-contentgateway",
 		Short:        "Gets the content gateway configurations and the certificate details with custom settings.",
 		Method:       "POST",
 		PathTemplate: "/mcm/V2/groups/customsettings/contentgateway/{contentGatewayConfigurationId}",
@@ -302,7 +302,7 @@ var uemMcmOps = []api.Operation{
 	{
 		Group:        "mcm",
 		Subgroup:     "content-gateway",
-		Use:          "post-v3-groups-content-gateway-custom-settings-contentgatewayconfigurationuuid",
+		Use:          "post-v3-groups-content-gateway-custom-settings",
 		Short:        "gets the content gateway configurations and the certificate details with custom settings.",
 		Method:       "POST",
 		PathTemplate: "/mcm/V3/groups/content-gateway/custom-settings/{contentGatewayConfigurationUuid}",
@@ -316,7 +316,7 @@ var uemMcmOps = []api.Operation{
 	{
 		Group:        "mcm",
 		Subgroup:     "content-gateway",
-		Use:          "post-v4-groups-content-gateway-custom-settings-contentgatewayconfigurationuuid",
+		Use:          "post-v4-groups-content-gateway-custom-settings",
 		Short:        "Gets the content gateway configurations and the certificate details with custom settings.",
 		Method:       "POST",
 		PathTemplate: "/mcm/V4/groups/content-gateway/custom-settings/{contentGatewayConfigurationUuid}",
@@ -341,7 +341,7 @@ var uemMcmOps = []api.Operation{
 	{
 		Group:        "mcm",
 		Subgroup:     "content-repository",
-		Use:          "delete-v2-contents-groups-organizationgroupuuid-personal-content",
+		Use:          "delete-v2-contents-groups-personal-content",
 		Short:        "Deletes personal content related metadata.",
 		Method:       "DELETE",
 		PathTemplate: "/mcm/V2/contents/groups/{organizationGroupUuid}/personal-content",
@@ -353,7 +353,7 @@ var uemMcmOps = []api.Operation{
 	{
 		Group:        "mcm",
 		Subgroup:     "content-repository",
-		Use:          "delete-v2-contents-repositories-contentrepositoryuuid",
+		Use:          "delete-v2-contents-repositories",
 		Short:        "Deletes a content repository.",
 		Method:       "DELETE",
 		PathTemplate: "/mcm/V2/contents/repositories/{contentRepositoryUuid}",
@@ -387,7 +387,7 @@ var uemMcmOps = []api.Operation{
 	{
 		Group:        "mcm",
 		Subgroup:     "managed-content",
-		Use:          "get-contentuuid",
+		Use:          "get",
 		Short:        "Get metadata for a Managed content.",
 		Method:       "GET",
 		PathTemplate: "/mcm/managed-content/{contentUuid}",
@@ -399,7 +399,7 @@ var uemMcmOps = []api.Operation{
 	{
 		Group:        "mcm",
 		Subgroup:     "managed-content",
-		Use:          "put-contentuuid",
+		Use:          "put",
 		Short:        "Update metadata for a Managed content.",
 		Method:       "PUT",
 		PathTemplate: "/mcm/managed-content/{contentUuid}",
@@ -413,7 +413,7 @@ var uemMcmOps = []api.Operation{
 	{
 		Group:        "mcm",
 		Subgroup:     "repository-templates",
-		Use:          "delete-v2-contents-repository-templates-contentrepositorytemplateuuid",
+		Use:          "delete-v2-contents-repository-templates",
 		Short:        "Deletes a content repository template.",
 		Method:       "DELETE",
 		PathTemplate: "/mcm/V2/contents/repository-templates/{contentRepositoryTemplateUuid}",

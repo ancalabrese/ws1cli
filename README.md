@@ -64,7 +64,7 @@ All commands output pretty-printed JSON by default (use `--raw` for raw output).
 ```bash
 ws1 mdm devices get-search --platform Android
 ws1 mdm devices get-search-v2 --platform Apple --pagesize 50
-ws1 mdm profiles put-profileuuid --profileuuid <uuid> --body @profile.json --dry-run
+ws1 mdm profiles put --profileuuid <uuid> --body @profile.json --dry-run
 ws1 mam apps get-search
 ws1 system organization-groups get-search
 ```
