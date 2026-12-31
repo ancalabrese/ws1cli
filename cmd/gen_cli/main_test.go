@@ -126,11 +126,11 @@ func TestPickAccept(t *testing.T) {
 
 func TestResolveCommandNames(t *testing.T) {
 	tests := []struct {
-		name    string
-		ops     []opSpec
-		lockMap map[string]string
-		want    map[string]string
-		wantErr bool
+		name         string
+		ops          []opSpec
+		reservations map[string]string
+		want         map[string]string
+		wantErr      bool
 	}{
 		{
 			name: "param_collision_uses_by_suffix",
@@ -163,7 +163,7 @@ func TestResolveCommandNames(t *testing.T) {
 			},
 		},
 		{
-			name: "locked_name_preserved_when_new_collider_added",
+			name: "reserved_name_preserved_when_new_collider_added",
 			ops: []opSpec{
 				{
 					group: "mdm", subgroup: "widgets", use: "get", method: "GET",
@@ -176,7 +176,7 @@ func TestResolveCommandNames(t *testing.T) {
 					params: []paramSpec{{name: "uuid", location: "InPath"}},
 				},
 			},
-			lockMap: map[string]string{
+			reservations: map[string]string{
 				"GET /mdm/widgets/{id}@v1": "mdm widgets get",
 			},
 			want: map[string]string{
@@ -210,12 +210,12 @@ func TestResolveCommandNames(t *testing.T) {
 			},
 		},
 		{
-			name: "locked_collides_with_higher_version_unlocked",
+			name: "reserved_collides_with_higher_version_unreserved",
 			ops: []opSpec{
 				{group: "mdm", subgroup: "devices", use: "get-search", method: "GET", pathTemplate: "/mdm/devices/search", apiVersion: "1"},
 				{group: "mdm", subgroup: "devices", use: "get-search", method: "GET", pathTemplate: "/mdm/devices/search", apiVersion: "2"},
 			},
-			lockMap: map[string]string{
+			reservations: map[string]string{
 				"GET /mdm/devices/search@v1": "mdm devices get-search",
 			},
 			want: map[string]string{
@@ -243,23 +243,23 @@ func TestResolveCommandNames(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name: "duplicate_locked_command_error",
+			name: "duplicate_reserved_command_error",
 			ops: []opSpec{
 				{group: "mdm", subgroup: "devices", use: "get", method: "GET", pathTemplate: "/mdm/devices/{id}", apiVersion: "1"},
 				{group: "mdm", subgroup: "devices", use: "get", method: "GET", pathTemplate: "/mdm/devices/{uuid}", apiVersion: "1"},
 			},
-			lockMap: map[string]string{
+			reservations: map[string]string{
 				"GET /mdm/devices/{id}@v1":   "mdm devices get",
 				"GET /mdm/devices/{uuid}@v1": "mdm devices get",
 			},
 			wantErr: true,
 		},
 		{
-			name: "invalid_locked_command_format_error",
+			name: "invalid_reserved_command_format_error",
 			ops: []opSpec{
 				{group: "mdm", subgroup: "devices", use: "get", method: "GET", pathTemplate: "/mdm/devices/{id}", apiVersion: "1"},
 			},
-			lockMap: map[string]string{
+			reservations: map[string]string{
 				"GET /mdm/devices/{id}@v1": "only-two-parts here",
 			},
 			wantErr: true,
@@ -269,31 +269,31 @@ func TestResolveCommandNames(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			opsCopy := append([]opSpec(nil), tc.ops...)
-			_, gotMap, err := resolveCommandNames(opsCopy, tc.lockMap)
+			_, got, err := resolveCommandNames(opsCopy, tc.reservations)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("resolveCommandNames() error = %v, wantErr %v", err, tc.wantErr)
 			}
 			if tc.wantErr {
 				return
 			}
-			if !maps.Equal(gotMap, tc.want) {
-				t.Fatalf("got map = %v, want %v", gotMap, tc.want)
+			if !maps.Equal(got, tc.want) {
+				t.Fatalf("got reservations = %v, want %v", got, tc.want)
 			}
 
-			// Re-running with the generated map as the lockfile must be idempotent.
+			// Re-running with the generated reservations must be idempotent.
 			opsCopy2 := append([]opSpec(nil), tc.ops...)
-			_, gotMap2, err := resolveCommandNames(opsCopy2, gotMap)
+			_, got2, err := resolveCommandNames(opsCopy2, got)
 			if err != nil {
 				t.Fatalf("second resolveCommandNames() error = %v", err)
 			}
-			if !maps.Equal(gotMap2, gotMap) {
-				t.Fatalf("second run not idempotent: got %v, want %v", gotMap2, gotMap)
+			if !maps.Equal(got2, got) {
+				t.Fatalf("second run not idempotent: got %v, want %v", got2, got)
 			}
 		})
 	}
 }
 
-func TestLoadCommandMap(t *testing.T) {
+func TestLoadCommandReservations(t *testing.T) {
 	dir := t.TempDir()
 	validPath := filepath.Join(dir, "valid.json")
 	if err := os.WriteFile(validPath, []byte(`{"GET /a@v1":"mdm a get"}`), 0o600); err != nil {
@@ -311,22 +311,22 @@ func TestLoadCommandMap(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "empty_path_error", path: "", wantErr: true},
-		{name: "missing_file_returns_empty_map", path: filepath.Join(dir, "missing.json"), want: map[string]string{}},
+		{name: "missing_file_returns_empty", path: filepath.Join(dir, "missing.json"), want: map[string]string{}},
 		{name: "success", path: validPath, want: map[string]string{"GET /a@v1": "mdm a get"}},
 		{name: "malformed_json_error", path: corruptPath, wantErr: true},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := loadCommandMap(tc.path)
+			got, err := loadCommandReservations(tc.path)
 			if (err != nil) != tc.wantErr {
-				t.Fatalf("loadCommandMap() error = %v, wantErr %v", err, tc.wantErr)
+				t.Fatalf("loadCommandReservations() error = %v, wantErr %v", err, tc.wantErr)
 			}
 			if tc.wantErr {
 				return
 			}
 			if !maps.Equal(got, tc.want) {
-				t.Fatalf("loadCommandMap() = %v, want %v", got, tc.want)
+				t.Fatalf("loadCommandReservations() = %v, want %v", got, tc.want)
 			}
 		})
 	}
@@ -403,8 +403,8 @@ func TestGenerate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	commandMapPath := filepath.Join(specDir, "command_map.json")
-	if err := generate(manifestPath, outDir, commandMapPath); err != nil {
+	reservationsPath := filepath.Join(specDir, "command_map.json")
+	if err := generate(manifestPath, outDir, reservationsPath); err != nil {
 		t.Fatalf("generate() unexpected error: %v", err)
 	}
 
@@ -412,13 +412,13 @@ func TestGenerate(t *testing.T) {
 		t.Fatalf("expected stale.go to be removed")
 	}
 
-	mapBytes, err := os.ReadFile(commandMapPath)
+	reservedBytes, err := os.ReadFile(reservationsPath)
 	if err != nil {
 		t.Fatalf("reading command_map.json: %v", err)
 	}
 	for _, want := range []string{`"GET /mdm/devices/search@v1": "mdm devices get-search"`, `"GET /mdm/devices/search@v2": "mdm devices get-search-v2"`} {
-		if !strings.Contains(string(mapBytes), want) {
-			t.Errorf("command_map.json missing %q\n%s", want, string(mapBytes))
+		if !strings.Contains(string(reservedBytes), want) {
+			t.Errorf("command_map.json missing %q\n%s", want, string(reservedBytes))
 		}
 	}
 
@@ -433,11 +433,11 @@ func TestGenerate(t *testing.T) {
 		}
 	}
 
-	// Re-run with a custom locked override in command_map.json to verify the lockfile is honored.
-	if err := os.WriteFile(commandMapPath, []byte(`{"GET /mdm/devices/search@v1":"mdm devices list"}`), 0o644); err != nil {
+	// Re-run with a custom reservation override to verify existing reservations are honored.
+	if err := os.WriteFile(reservationsPath, []byte(`{"GET /mdm/devices/search@v1":"mdm devices list"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := generate(manifestPath, outDir, commandMapPath); err != nil {
+	if err := generate(manifestPath, outDir, reservationsPath); err != nil {
 		t.Fatalf("second generate() unexpected error: %v", err)
 	}
 	genFile2, err := os.ReadFile(filepath.Join(outDir, "uem_mdm.go"))

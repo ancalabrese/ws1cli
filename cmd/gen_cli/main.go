@@ -87,16 +87,16 @@ var reservedFlags = map[string]bool{
 func main() {
 	manifestPath := flag.String("manifest", "specs/manifest.json", "Path to specs manifest JSON")
 	outDir := flag.String("out", "internal/cli/gen", "Output directory for generated Go files")
-	commandMapPath := flag.String("command-map", "specs/command_map.json", "Path to command stability lockfile JSON")
+	reservationsPath := flag.String("command-map", "specs/command_map.json", "Path to command name reservations JSON")
 	flag.Parse()
 
-	if err := generate(*manifestPath, *outDir, *commandMapPath); err != nil {
+	if err := generate(*manifestPath, *outDir, *reservationsPath); err != nil {
 		fmt.Fprintf(os.Stderr, "gen_cli: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func generate(manifestPath, outDir, commandMapPath string) error {
+func generate(manifestPath, outDir, reservationsPath string) error {
 	raw, err := os.ReadFile(manifestPath)
 	if err != nil {
 		return fmt.Errorf("reading manifest %s: %w", manifestPath, err)
@@ -106,7 +106,7 @@ func generate(manifestPath, outDir, commandMapPath string) error {
 		return fmt.Errorf("parsing manifest %s: %w", manifestPath, err)
 	}
 
-	lockMap, err := loadCommandMap(commandMapPath)
+	reservations, err := loadCommandReservations(reservationsPath)
 	if err != nil {
 		return err
 	}
@@ -123,7 +123,7 @@ func generate(manifestPath, outDir, commandMapPath string) error {
 		allOps = append(allOps, ops...)
 	}
 
-	allOps, updatedMap, err := resolveCommandNames(allOps, lockMap)
+	allOps, updatedReservations, err := resolveCommandNames(allOps, reservations)
 	if err != nil {
 		return err
 	}
@@ -206,10 +206,10 @@ func generate(manifestPath, outDir, commandMapPath string) error {
 		fmt.Printf("  %s\n", rf.label)
 	}
 
-	if err := saveCommandMap(commandMapPath, updatedMap); err != nil {
+	if err := saveCommandReservations(reservationsPath, updatedReservations); err != nil {
 		return err
 	}
-	fmt.Printf("  %s (%d commands)\n", commandMapPath, len(updatedMap))
+	fmt.Printf("  %s (%d commands)\n", reservationsPath, len(updatedReservations))
 	return nil
 }
 
@@ -608,42 +608,42 @@ func opPathParamSuffix(op opSpec) string {
 	return strings.Join(names, "-")
 }
 
-func loadCommandMap(path string) (map[string]string, error) {
+func loadCommandReservations(path string) (map[string]string, error) {
 	if path == "" {
-		return nil, errors.New("command map path is required")
+		return nil, errors.New("command reservations path is required")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return map[string]string{}, nil
 		}
-		return nil, fmt.Errorf("reading command map %s: %w", path, err)
+		return nil, fmt.Errorf("reading command reservations %s: %w", path, err)
 	}
-	var m map[string]string
-	if err := json.Unmarshal(data, &m); err != nil {
-		return nil, fmt.Errorf("parsing command map %s: %w", path, err)
+	var reservations map[string]string
+	if err := json.Unmarshal(data, &reservations); err != nil {
+		return nil, fmt.Errorf("parsing command reservations %s: %w", path, err)
 	}
-	if m == nil {
-		m = map[string]string{}
+	if reservations == nil {
+		reservations = map[string]string{}
 	}
-	return m, nil
+	return reservations, nil
 }
 
-func saveCommandMap(path string, m map[string]string) error {
-	data, err := json.MarshalIndent(m, "", "  ")
+func saveCommandReservations(path string, reservations map[string]string) error {
+	data, err := json.MarshalIndent(reservations, "", "  ")
 	if err != nil {
-		return fmt.Errorf("marshaling command map %s: %w", path, err)
+		return fmt.Errorf("marshaling command reservations %s: %w", path, err)
 	}
 	data = append(data, '\n')
 	if err := os.WriteFile(path, data, 0o644); err != nil {
-		return fmt.Errorf("writing command map %s: %w", path, err)
+		return fmt.Errorf("writing command reservations %s: %w", path, err)
 	}
 	return nil
 }
 
-// resolveCommandNames applies locked names from lockMap and deterministically
+// resolveCommandNames applies reserved names from reservations and deterministically
 // disambiguates any remaining collisions via -by-<params>, -v<version>, or -<n>.
-func resolveCommandNames(ops []opSpec, lockMap map[string]string) ([]opSpec, map[string]string, error) {
+func resolveCommandNames(ops []opSpec, reservations map[string]string) ([]opSpec, map[string]string, error) {
 	type cmdKey struct{ group, subgroup, use string }
 
 	// Sort deterministically so collision suffixes (-2, -3) are stable across runs.
@@ -676,34 +676,34 @@ func resolveCommandNames(ops []opSpec, lockMap map[string]string) ([]opSpec, map
 	}
 
 	used := make(map[cmdKey]string, len(ops))
-	locked := make([]bool, len(ops))
+	reserved := make([]bool, len(ops))
 
-	// Pass 1: apply and reserve all locked command names.
+	// Pass 1: apply and reserve all existing command name reservations.
 	for i := range ops {
 		k := opKey(ops[i])
-		lockedCmd, ok := lockMap[k]
+		reservedCmd, ok := reservations[k]
 		if !ok {
 			continue
 		}
-		fields := strings.Fields(lockedCmd)
+		fields := strings.Fields(reservedCmd)
 		if len(fields) != 3 {
-			return nil, nil, fmt.Errorf("invalid command_map entry for %q: %q (expected \"<group> <subgroup> <use>\")", k, lockedCmd)
+			return nil, nil, fmt.Errorf("invalid command reservation for %q: %q (expected \"<group> <subgroup> <use>\")", k, reservedCmd)
 		}
 		ops[i].group = fields[0]
 		ops[i].subgroup = fields[1]
 		ops[i].use = fields[2]
 		ck := cmdKey{ops[i].group, ops[i].subgroup, ops[i].use}
 		if prev, exists := used[ck]; exists {
-			return nil, nil, fmt.Errorf("duplicate locked command %q for %q and %q", lockedCmd, prev, k)
+			return nil, nil, fmt.Errorf("duplicate reserved command %q for %q and %q", reservedCmd, prev, k)
 		}
 		used[ck] = k
-		locked[i] = true
+		reserved[i] = true
 	}
 
-	// Pass 2: group unlocked ops by their base (group, subgroup, use).
+	// Pass 2: group unreserved ops by their base (group, subgroup, use).
 	baseGroups := make(map[cmdKey][]int)
 	for i := range ops {
-		if locked[i] {
+		if reserved[i] {
 			continue
 		}
 		ck := cmdKey{ops[i].group, ops[i].subgroup, ops[i].use}
@@ -711,17 +711,17 @@ func resolveCommandNames(ops []opSpec, lockMap map[string]string) ([]opSpec, map
 	}
 
 	// Pass 2a: disambiguate colliding groups via -by-<params> when path params differ
-	// or when an unlocked parameterized op collides with a locked command.
+	// or when an unreserved parameterized op collides with a reserved command.
 	for ck, idxs := range baseGroups {
-		collidesWithLocked := used[ck] != ""
-		if len(idxs) <= 1 && !collidesWithLocked {
+		collidesWithReserved := used[ck] != ""
+		if len(idxs) <= 1 && !collidesWithReserved {
 			continue
 		}
 		distinct := make(map[string]bool)
 		for _, idx := range idxs {
 			distinct[opPathParamSuffix(ops[idx])] = true
 		}
-		if len(distinct) > 1 || collidesWithLocked {
+		if len(distinct) > 1 || collidesWithReserved {
 			for _, idx := range idxs {
 				if suf := opPathParamSuffix(ops[idx]); suf != "" {
 					ops[idx].use = ops[idx].use + "-by-" + suf
@@ -730,16 +730,16 @@ func resolveCommandNames(ops []opSpec, lockMap map[string]string) ([]opSpec, map
 		}
 	}
 
-	// Pass 2b: for any still-colliding unlocked ops, append -v<version> on versions > 1.
+	// Pass 2b: for any still-colliding unreserved ops, append -v<version> on versions > 1.
 	verCounts := make(map[cmdKey]int)
 	for i := range ops {
-		if locked[i] {
+		if reserved[i] {
 			continue
 		}
 		verCounts[cmdKey{ops[i].group, ops[i].subgroup, ops[i].use}]++
 	}
 	for i := range ops {
-		if locked[i] {
+		if reserved[i] {
 			continue
 		}
 		ck := cmdKey{ops[i].group, ops[i].subgroup, ops[i].use}
@@ -750,7 +750,7 @@ func resolveCommandNames(ops []opSpec, lockMap map[string]string) ([]opSpec, map
 
 	// Pass 2c: finalize unique names (fallback to -2, -3, ... if still colliding).
 	for i := range ops {
-		if locked[i] {
+		if reserved[i] {
 			continue
 		}
 		ck := cmdKey{ops[i].group, ops[i].subgroup, ops[i].use}
