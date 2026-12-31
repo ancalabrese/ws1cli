@@ -11,6 +11,27 @@ import (
 	"time"
 )
 
+func TestTokenEndpointForRegion(t *testing.T) {
+	tests := []struct {
+		name   string
+		region string
+		want   string
+	}{
+		{name: "na_region", region: "na", want: "https://na.uemauth.workspaceone.com/connect/token"},
+		{name: "emea_region", region: "emea", want: "https://emea.uemauth.workspaceone.com/connect/token"},
+		{name: "apac_region", region: "apac", want: "https://apac.uemauth.workspaceone.com/connect/token"},
+		{name: "uat_region", region: "uat", want: "https://uat.uemauth.workspaceone.com/connect/token"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := TokenEndpointForRegion(tc.region); got != tc.want {
+				t.Fatalf("TokenEndpointForRegion(%q) = %q, want %q", tc.region, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestFetchOAuthToken(t *testing.T) {
 	tests := []struct {
 		name       string

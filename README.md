@@ -31,7 +31,7 @@ ws1 config --server as1831.awmdm.com --version 2607
 ws1 login --client-id <client-id> --secret <client-secret>
 ```
 
-By default the auth region is `na`. Use `--region` (`na`, `emea`, `apac`, `uat`) or `--auth-url` for a custom token endpoint. Tokens are refreshed automatically before expiry.
+By default the auth region is `na`. Use `--region` (`na`, `emea`, `apac`, `uat`), `--auth-url`, or `WS1_AUTH_URL` for a custom token endpoint. Tokens are refreshed automatically before expiry.
 
 **3. Verify config:**
 

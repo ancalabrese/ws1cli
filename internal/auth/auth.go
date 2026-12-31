@@ -26,9 +26,9 @@ type OAuthTokenResponse struct {
 	Description string `json:"error_description"`
 }
 
-// TokenEndpointForRegion returns the regional Omnissa/WS1 OAuth2 token URL.
+// TokenEndpointForRegion returns the regional Omnissa Workspace ONE OAuth2 token URL.
 func TokenEndpointForRegion(region string) string {
-	return fmt.Sprintf("https://%s.uemauth.vmwservices.com/connect/token", region)
+	return fmt.Sprintf("https://%s.uemauth.workspaceone.com/connect/token", region)
 }
 
 // FetchOAuthToken exchanges client credentials for a bearer access token.

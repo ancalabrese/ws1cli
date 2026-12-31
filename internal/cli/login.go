@@ -43,7 +43,7 @@ func newLoginCmd(app *appContext) *cobra.Command {
 				return errors.New("client secret required — pass --secret or set WS1_CLIENT_SECRET")
 			}
 
-			endpoint := authURL
+			endpoint := cmp.Or(authURL, os.Getenv("WS1_AUTH_URL"))
 			if endpoint == "" {
 				endpointFn := app.deps.TokenEndpointFunc
 				if endpointFn == nil {
@@ -104,7 +104,7 @@ func newLoginCmd(app *appContext) *cobra.Command {
 	cmd.Flags().StringVar(&clientID, "client-id", "", "OAuth2 client ID [WS1_CLIENT_ID]")
 	cmd.Flags().StringVar(&secret, "secret", "", "OAuth2 client secret [WS1_CLIENT_SECRET]")
 	cmd.Flags().StringVar(&region, "region", "na", "Omnissa auth region: na, emea, apac, uat")
-	cmd.Flags().StringVar(&authURL, "auth-url", "", "Custom OAuth2 token endpoint URL (overrides --region)")
+	cmd.Flags().StringVar(&authURL, "auth-url", "", "Custom OAuth2 token endpoint URL (overrides --region) [WS1_AUTH_URL]")
 
 	return cmd
 }
