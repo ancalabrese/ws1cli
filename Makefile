@@ -1,6 +1,7 @@
 BINARY       := ws1
 BIN_DIR      := bin
 MANIFEST     := specs/manifest.json
+COMMAND_MAP  := specs/command_map.json
 SPEC_VERSION ?= $(shell jq -r '.release' $(MANIFEST))
 UEM_SPEC_URL := https://raw.githubusercontent.com/euc-dev/ws1-uem-apis/main/docs/versions/$(SPEC_VERSION)
 
@@ -17,7 +18,7 @@ fetch-specs:
 	done
 
 gen:
-	go run ./cmd/gen_cli --manifest $(MANIFEST) --out internal/cli/gen
+	go run ./cmd/gen_cli --manifest $(MANIFEST) --out internal/cli/gen --command-map $(COMMAND_MAP)
 
 build:
 	mkdir -p $(BIN_DIR)
